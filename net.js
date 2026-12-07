@@ -21,6 +21,8 @@
   const HEARTBEAT_TIMEOUT = 22000;
   const DIR_RETRY_DELAY = 3000;
 
+  // STUN only: players behind strict NATs cannot connect. To fix that, add a
+  // TURN entry here: { urls: 'turn:host:3478', username: '...', credential: '...' }.
   const ICE_CONFIG = {
     iceServers: [
       { urls: 'stun:stun.l.google.com:19302' },
@@ -34,7 +36,7 @@
   let myId = null;
   let role = null;              // 'host' | 'client' | null
   let hostConn = null;          // client: DataConnection to the host
-  let clientConns = {};         // host: { peerId: DataConnection }
+  let clientConns = Object.create(null);  // host: { peerId: DataConnection }; peers pick their own ids
   let myLobby = null;           // host: { id, name, hostName, maxPlayers }
 
   // ---------------- directory state ----------------
@@ -83,34 +85,49 @@
     if (changed) pushLobbyListToBrowsers();
   }
 
+  // conn is null for messages from the directory host's own lobby.
+  // A peer may only touch the lobby whose id is its own peer id.
   function handleDirectoryMessage(msg, conn) {
+    if (!msg || typeof msg !== 'object') return;
+    const from = conn ? conn.peer : myId;
     switch (msg.type) {
-      case 'register':
-        dirLobbies.set(msg.lobby.id, msg.lobby);
-        dirHeartbeats.set(msg.lobby.id, Date.now());
+      case 'register': {
+        const l = msg.lobby;
+        if (!l || l.id !== from) break;
+        dirLobbies.set(from, {
+          id: from,
+          name: String(l.name || '').slice(0, 40),
+          hostName: String(l.hostName || '').slice(0, 20),
+          maxPlayers: MAX_PLAYERS,
+          playerCount: Math.min(MAX_PLAYERS, Math.max(1, Number(l.playerCount) | 0)),
+        });
+        dirHeartbeats.set(from, Date.now());
         pushLobbyListToBrowsers();
         break;
+      }
       case 'unregister':
-        dirLobbies.delete(msg.id);
-        dirHeartbeats.delete(msg.id);
+        if (msg.id !== from) break;
+        dirLobbies.delete(from);
+        dirHeartbeats.delete(from);
         pushLobbyListToBrowsers();
         break;
       case 'update':
-        if (dirLobbies.has(msg.id)) {
-          dirLobbies.get(msg.id).playerCount = msg.playerCount;
-          dirHeartbeats.set(msg.id, Date.now());
+        if (msg.id === from && dirLobbies.has(from)) {
+          dirLobbies.get(from).playerCount = Math.min(MAX_PLAYERS, Math.max(1, Number(msg.playerCount) | 0));
+          dirHeartbeats.set(from, Date.now());
           pushLobbyListToBrowsers();
         }
         break;
       case 'heartbeat':
-        if (dirLobbies.has(msg.id)) dirHeartbeats.set(msg.id, Date.now());
+        if (msg.id === from && dirLobbies.has(from)) dirHeartbeats.set(from, Date.now());
         break;
       case 'list':
+        if (!conn) break;
         dirBrowsers.add(conn);
         if (conn.open) conn.send({ type: 'lobby-list', lobbies: Array.from(dirLobbies.values()) });
         break;
       case 'stop-browsing':
-        dirBrowsers.delete(conn);
+        if (conn) dirBrowsers.delete(conn);
         break;
     }
   }
@@ -253,7 +270,7 @@
       maxPlayers: MAX_PLAYERS,
       playerCount: 1,
     };
-    clientConns = {};
+    clientConns = Object.create(null);
     dirSend({ type: 'register', lobby: myLobby });
     heartbeatTimer = setInterval(() => {
       if (myLobby) dirSend({ type: 'heartbeat', id: myLobby.id });
@@ -283,6 +300,7 @@
   function startMatch(payload) {
     dirSend({ type: 'unregister', id: myId });
     clearInterval(heartbeatTimer);
+    myLobby = null;   // so a new directory never re-registers a running match
     broadcastToClients({ type: 'match-start', payload });
   }
 
@@ -295,7 +313,7 @@
     if (myLobby) dirSend({ type: 'unregister', id: myLobby.id });
     clearInterval(heartbeatTimer);
     for (const id in clientConns) { try { clientConns[id].close(); } catch (e) {} }
-    clientConns = {};
+    clientConns = Object.create(null);
     myLobby = null;
     role = null;
   }
@@ -305,11 +323,6 @@
       const c = clientConns[id];
       if (c.open) c.send(msg);
     }
-  }
-
-  function sendToClient(peerId, msg) {
-    const c = clientConns[peerId];
-    if (c && c.open) c.send(msg);
   }
 
   function kickClient(peerId) {
@@ -343,10 +356,6 @@
     conn.on('error', () => { emit('join-rejected', 'Connection error.'); });
   }
 
-  function sendToHost(msg) {
-    if (hostConn && hostConn.open) hostConn.send(msg);
-  }
-
   function sendInput(input) {
     if (hostConn && hostConn.open) hostConn.send({ type: 'input', input });
   }
@@ -375,18 +384,19 @@
     updateLobbyCount,
     startMatch,
     endMatch,
-    closeLobby,
     broadcastToClients,
-    sendToClient,
     kickClient,
     joinLobby,
-    sendToHost,
     sendInput,
     leave,
     get myId() { return myId; },
     get role() { return role; },
-    get connectedCount() { return Object.keys(clientConns).length; },
     randomName,
     MAX_PLAYERS,
   };
+
+  // Test hook (Node only): lets tests/ drive the directory without PeerJS.
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { handleDirectoryMessage, getLobbies: () => dirLobbies };
+  }
 })();

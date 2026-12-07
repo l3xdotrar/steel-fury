@@ -7,354 +7,7 @@
 (function () {
   'use strict';
 
-  // ============ AUDIO SYSTEM ============
-  const AudioSystem = (function() {
-    let ctx = null;
-    let masterGain = null;
-    let initialized = false;
-    let engineOsc = null;
-    let engineGain = null;
-    let engineFilter = null;
-    let engineRunning = false;
-
-    function init() {
-      if (initialized) return;
-      try {
-        ctx = new (window.AudioContext || window.webkitAudioContext)();
-        masterGain = ctx.createGain();
-        masterGain.gain.value = 0.6;
-        masterGain.connect(ctx.destination);
-        initialized = true;
-      } catch (e) {
-        console.warn('Web Audio API not available');
-      }
-    }
-
-    function ensureContext() {
-      if (!initialized) init();
-      if (ctx && ctx.state === 'suspended') ctx.resume();
-      return ctx !== null;
-    }
-
-    function createNoiseBuffer(duration) {
-      if (!ctx) return null;
-      const sampleRate = ctx.sampleRate;
-      const length = Math.floor(sampleRate * duration);
-      const buffer = ctx.createBuffer(1, length, sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
-      return buffer;
-    }
-
-    function playGunshot(isPlayer, caliber) {
-      if (!ensureContext()) return;
-      const now = ctx.currentTime;
-      const baseFreq = 80 + (caliber || 80) * 0.5;
-
-      const crack = ctx.createOscillator();
-      const crackGain = ctx.createGain();
-      crack.type = 'square';
-      crack.frequency.setValueAtTime(800, now);
-      crack.frequency.exponentialRampToValueAtTime(200, now + 0.03);
-      crackGain.gain.setValueAtTime(0.4, now);
-      crackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
-      crack.connect(crackGain).connect(masterGain);
-      crack.start(now); crack.stop(now + 0.05);
-
-      const boom = ctx.createOscillator();
-      const boomGain = ctx.createGain();
-      boom.type = 'sine';
-      boom.frequency.setValueAtTime(baseFreq, now);
-      boom.frequency.exponentialRampToValueAtTime(30, now + 0.15);
-      boomGain.gain.setValueAtTime(0.6, now);
-      boomGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-      boom.connect(boomGain).connect(masterGain);
-      boom.start(now); boom.stop(now + 0.25);
-
-      const noise = ctx.createBufferSource();
-      const noiseGain = ctx.createGain();
-      const noiseFilter = ctx.createBiquadFilter();
-      noise.buffer = createNoiseBuffer(0.1);
-      noiseFilter.type = 'bandpass';
-      noiseFilter.frequency.value = 3000;
-      noiseFilter.Q.value = 2;
-      noiseGain.gain.setValueAtTime(0.3, now);
-      noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-      noise.connect(noiseFilter).connect(noiseGain).connect(masterGain);
-      noise.start(now); noise.stop(now + 0.1);
-
-      const tail = ctx.createOscillator();
-      const tailGain = ctx.createGain();
-      tail.type = 'sawtooth';
-      tail.frequency.setValueAtTime(40, now + 0.05);
-      tail.frequency.exponentialRampToValueAtTime(20, now + 0.3);
-      tailGain.gain.setValueAtTime(0.15, now + 0.05);
-      tailGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-      tail.connect(tailGain).connect(masterGain);
-      tail.start(now + 0.05); tail.stop(now + 0.35);
-    }
-
-    function playExplosion(size) {
-      if (!ensureContext()) return;
-      const now = ctx.currentTime;
-      const s = size || 1;
-
-      const impact = ctx.createOscillator();
-      const impactGain = ctx.createGain();
-      impact.type = 'sine';
-      impact.frequency.setValueAtTime(150 * s, now);
-      impact.frequency.exponentialRampToValueAtTime(20, now + 0.3);
-      impactGain.gain.setValueAtTime(0.7 * s, now);
-      impactGain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-      impact.connect(impactGain).connect(masterGain);
-      impact.start(now); impact.stop(now + 0.5);
-
-      const noise = ctx.createBufferSource();
-      const noiseGain = ctx.createGain();
-      const noiseFilter = ctx.createBiquadFilter();
-      noise.buffer = createNoiseBuffer(0.4);
-      noiseFilter.type = 'lowpass';
-      noiseFilter.frequency.setValueAtTime(5000, now);
-      noiseFilter.frequency.exponentialRampToValueAtTime(500, now + 0.3);
-      noiseFilter.Q.value = 1;
-      noiseGain.gain.setValueAtTime(0.5 * s, now);
-      noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
-      noise.connect(noiseFilter).connect(noiseGain).connect(masterGain);
-      noise.start(now); noise.stop(now + 0.4);
-
-      const rumble = ctx.createOscillator();
-      const rumbleGain = ctx.createGain();
-      rumble.type = 'sawtooth';
-      rumble.frequency.setValueAtTime(30, now + 0.1);
-      rumble.frequency.exponentialRampToValueAtTime(15, now + 0.8);
-      rumbleGain.gain.setValueAtTime(0.3 * s, now + 0.1);
-      rumbleGain.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
-      rumble.connect(rumbleGain).connect(masterGain);
-      rumble.start(now + 0.1); rumble.stop(now + 0.9);
-    }
-
-    function playHit(penetrated) {
-      if (!ensureContext()) return;
-      const now = ctx.currentTime;
-
-      if (penetrated) {
-        const thud = ctx.createOscillator();
-        const thudGain = ctx.createGain();
-        thud.type = 'sine';
-        thud.frequency.setValueAtTime(200, now);
-        thud.frequency.exponentialRampToValueAtTime(60, now + 0.12);
-        thudGain.gain.setValueAtTime(0.5, now);
-        thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-        thud.connect(thudGain).connect(masterGain);
-        thud.start(now); thud.stop(now + 0.2);
-
-        const sparks = ctx.createBufferSource();
-        const sparksGain = ctx.createGain();
-        const sparksFilter = ctx.createBiquadFilter();
-        sparks.buffer = createNoiseBuffer(0.15);
-        sparksFilter.type = 'highpass';
-        sparksFilter.frequency.value = 4000;
-        sparksFilter.Q.value = 3;
-        sparksGain.gain.setValueAtTime(0.3, now);
-        sparksGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-        sparks.connect(sparksFilter).connect(sparksGain).connect(masterGain);
-        sparks.start(now); sparks.stop(now + 0.15);
-      } else {
-        const ping = ctx.createOscillator();
-        const pingGain = ctx.createGain();
-        ping.type = 'sine';
-        ping.frequency.setValueAtTime(2000, now);
-        ping.frequency.exponentialRampToValueAtTime(800, now + 0.1);
-        pingGain.gain.setValueAtTime(0.25, now);
-        pingGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-        ping.connect(pingGain).connect(masterGain);
-        ping.start(now); ping.stop(now + 0.15);
-
-        const noise = ctx.createBufferSource();
-        const noiseGain = ctx.createGain();
-        noise.buffer = createNoiseBuffer(0.05);
-        noiseGain.gain.setValueAtTime(0.15, now);
-        noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
-        noise.connect(noiseGain).connect(masterGain);
-        noise.start(now); noise.stop(now + 0.06);
-      }
-    }
-
-    function startEngine() {
-      if (!ensureContext() || engineRunning) return;
-      const now = ctx.currentTime;
-      engineOsc = ctx.createOscillator();
-      engineFilter = ctx.createBiquadFilter();
-      engineGain = ctx.createGain();
-      engineOsc.type = 'sawtooth';
-      engineOsc.frequency.setValueAtTime(60, now);
-      engineFilter.type = 'lowpass';
-      engineFilter.frequency.setValueAtTime(200, now);
-      engineFilter.Q.value = 2;
-      engineGain.gain.setValueAtTime(0.08, now);
-      engineOsc.connect(engineFilter).connect(engineGain).connect(masterGain);
-      engineOsc.start();
-      engineRunning = true;
-    }
-
-    function updateEngine(speed, throttle) {
-      if (!engineOsc || !engineGain || !ctx) return;
-      const now = ctx.currentTime;
-      const freq = 40 + Math.abs(speed) * 0.8;
-      const vol = 0.05 + Math.abs(throttle || 0) * 0.08;
-      engineOsc.frequency.linearRampToValueAtTime(freq, now + 0.1);
-      engineGain.gain.linearRampToValueAtTime(Math.min(vol, 0.15), now + 0.1);
-    }
-
-    function stopEngine() {
-      if (engineOsc) { try { engineOsc.stop(); } catch (e) {} engineOsc = null; }
-      engineRunning = false;
-    }
-
-    function playReload() {
-      if (!ensureContext()) return;
-      const now = ctx.currentTime;
-      const clunk = ctx.createOscillator();
-      const clunkGain = ctx.createGain();
-      clunk.type = 'square';
-      clunk.frequency.setValueAtTime(120, now);
-      clunk.frequency.exponentialRampToValueAtTime(40, now + 0.08);
-      clunkGain.gain.setValueAtTime(0.3, now);
-      clunkGain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-      clunk.connect(clunkGain).connect(masterGain);
-      clunk.start(now); clunk.stop(now + 0.12);
-
-      const slide = ctx.createBufferSource();
-      const slideGain = ctx.createGain();
-      const slideFilter = ctx.createBiquadFilter();
-      slide.buffer = createNoiseBuffer(0.08);
-      slideFilter.type = 'bandpass';
-      slideFilter.frequency.value = 2000;
-      slideFilter.Q.value = 4;
-      slideGain.gain.setValueAtTime(0.2, now + 0.05);
-      slideGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-      slide.connect(slideFilter).connect(slideGain).connect(masterGain);
-      slide.start(now + 0.05); slide.stop(now + 0.13);
-    }
-
-    function playAmmoDetonation() {
-      if (!ensureContext()) return;
-      const now = ctx.currentTime;
-      for (let i = 0; i < 3; i++) {
-        const delay = i * 0.15;
-        const boom = ctx.createOscillator();
-        const boomGain = ctx.createGain();
-        boom.type = 'sine';
-        boom.frequency.setValueAtTime(100, now + delay);
-        boom.frequency.exponentialRampToValueAtTime(15, now + delay + 0.4);
-        boomGain.gain.setValueAtTime(0.8, now + delay);
-        boomGain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.5);
-        boom.connect(boomGain).connect(masterGain);
-        boom.start(now + delay); boom.stop(now + delay + 0.6);
-      }
-      const noise = ctx.createBufferSource();
-      const noiseGain = ctx.createGain();
-      const noiseFilter = ctx.createBiquadFilter();
-      noise.buffer = createNoiseBuffer(0.6);
-      noiseFilter.type = 'lowpass';
-      noiseFilter.frequency.setValueAtTime(8000, now);
-      noiseFilter.frequency.exponentialRampToValueAtTime(200, now + 0.5);
-      noiseGain.gain.setValueAtTime(0.7, now);
-      noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
-      noise.connect(noiseFilter).connect(noiseGain).connect(masterGain);
-      noise.start(now); noise.stop(now + 0.7);
-    }
-
-    function playFire() {
-      if (!ensureContext()) return;
-      const now = ctx.currentTime;
-      const fire = ctx.createBufferSource();
-      const fireGain = ctx.createGain();
-      const fireFilter = ctx.createBiquadFilter();
-      fire.buffer = createNoiseBuffer(0.8);
-      fireFilter.type = 'bandpass';
-      fireFilter.frequency.value = 800;
-      fireFilter.Q.value = 2;
-      fireGain.gain.setValueAtTime(0.15, now);
-      fireGain.gain.linearRampToValueAtTime(0.25, now + 0.3);
-      fireGain.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
-      fire.connect(fireFilter).connect(fireGain).connect(masterGain);
-      fire.start(now); fire.stop(now + 0.9);
-    }
-
-    function playCrewDeath() {
-      if (!ensureContext()) return;
-      const now = ctx.currentTime;
-      const tone = ctx.createOscillator();
-      const toneGain = ctx.createGain();
-      tone.type = 'square';
-      tone.frequency.setValueAtTime(440, now);
-      tone.frequency.setValueAtTime(350, now + 0.1);
-      tone.frequency.setValueAtTime(440, now + 0.2);
-      tone.frequency.setValueAtTime(350, now + 0.3);
-      toneGain.gain.setValueAtTime(0.2, now);
-      toneGain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-      tone.connect(toneGain).connect(masterGain);
-      tone.start(now); tone.stop(now + 0.45);
-    }
-
-    function playWaveAlert() {
-      if (!ensureContext()) return;
-      const now = ctx.currentTime;
-      for (let i = 0; i < 4; i++) {
-        const beep = ctx.createOscillator();
-        const beepGain = ctx.createGain();
-        beep.type = 'square';
-        beep.frequency.setValueAtTime(600, now + i * 0.2);
-        beepGain.gain.setValueAtTime(0.2, now + i * 0.2);
-        beepGain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.2 + 0.1);
-        beep.connect(beepGain).connect(masterGain);
-        beep.start(now + i * 0.2); beep.stop(now + i * 0.2 + 0.12);
-      }
-    }
-
-    function playGameOver() {
-      if (!ensureContext()) return;
-      const now = ctx.currentTime;
-      const tone = ctx.createOscillator();
-      const toneGain = ctx.createGain();
-      tone.type = 'sawtooth';
-      tone.frequency.setValueAtTime(300, now);
-      tone.frequency.exponentialRampToValueAtTime(50, now + 1.5);
-      toneGain.gain.setValueAtTime(0.3, now);
-      toneGain.gain.linearRampToValueAtTime(0.001, now + 1.5);
-      tone.connect(toneGain).connect(masterGain);
-      tone.start(now); tone.stop(now + 1.6);
-      const noise = ctx.createBufferSource();
-      const noiseGain = ctx.createGain();
-      noise.buffer = createNoiseBuffer(1.5);
-      noiseGain.gain.setValueAtTime(0.15, now);
-      noiseGain.gain.linearRampToValueAtTime(0.001, now + 1.5);
-      noise.connect(noiseGain).connect(masterGain);
-      noise.start(now); noise.stop(now + 1.6);
-    }
-
-    function playTurretMotor() {
-      if (!ensureContext()) return;
-      const now = ctx.currentTime;
-      const motor = ctx.createOscillator();
-      const motorGain = ctx.createGain();
-      motor.type = 'sawtooth';
-      motor.frequency.setValueAtTime(120, now);
-      motor.frequency.linearRampToValueAtTime(180, now + 0.2);
-      motorGain.gain.setValueAtTime(0.08, now);
-      motorGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-      motor.connect(motorGain).connect(masterGain);
-      motor.start(now); motor.stop(now + 0.3);
-    }
-
-    return {
-      init, playGunshot, playExplosion, playHit,
-      startEngine, updateEngine, stopEngine,
-      playReload, playAmmoDetonation, playFire,
-      playCrewDeath, playWaveAlert, playGameOver, playTurretMotor
-    };
-  })();
+  const AudioSystem = window.AudioSystem;   // audio.js
 
   // ============ CANVAS & STATE ============
   const canvas = document.getElementById('game');
@@ -362,17 +15,30 @@
   const minimap = document.getElementById('minimap');
   const mctx = minimap.getContext('2d');
 
-  const W = 1280, H = 720;
-  canvas.width = W; canvas.height = H;
+  // Logical view is 720 px tall; its width follows the window's aspect so nothing
+  // is stretched. The backing store is scaled by RS for sharp output on big / HiDPI screens.
+  const H = 720;
+  let W = 1280, RS = 1;
+  function fitCanvas() {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    W = Math.round(Math.min(1720, Math.max(960, H * vw / vh)));
+    const scale = Math.min(vw / W, vh / H);
+    RS = Math.min(2, Math.max(1, scale * (window.devicePixelRatio || 1)));
+    canvas.width = Math.round(W * RS);
+    canvas.height = Math.round(H * RS);
+    canvas.style.width = (W * scale) + 'px';
+    canvas.style.height = (H * scale) + 'px';
+    canvas.style.left = ((vw - W * scale) / 2) + 'px';
+    canvas.style.top = ((vh - H * scale) / 2) + 'px';
+    if (vignetteLayer) buildVignette();
+  }
 
   let gameRunning = false;
   let gameTime = 0;
 
   // ============ GAME MODE ============
-  // 'single' runs the existing AI wave-survival loop.
-  // 'multi' is reserved for the upcoming peer-to-peer PvP mode — core
-  // systems below (spawning, waves) are gated on this so they never
-  // run outside singleplayer, keeping the two modes cleanly separated.
+  // 'single' runs the AI wave-survival loop. 'multi' is host-authoritative PvP
+  // (see MULTIPLAYER below). Wave spawning only runs in 'single'.
   const GAME_MODES = { SINGLE: 'single', MULTI: 'multi' };
   let gameMode = null;
   let lastTime = 0;
@@ -390,13 +56,14 @@
 
   // ============ TANK TYPES ============
   // `pivot` = peak yaw rate (rad/s) for a neutral-steer turn on the spot.
+  // `traverse` = turret traverse (rad/s); heavier turrets swing slower.
   const TANK_TYPES = [
-    { id: 'panzer',  name: 'Panzer IV', color: '#5a5a3a', accent: '#7a7a5a', gunColor: '#3a3a1a', speed: 2.6, pivot: 2.00, armor: { front: 50, side: 30, rear: 20, turret: 45 }, gun: { caliber: 75, pen: 95, damage: 580, reload: 5.0, range: 750 }, size: { w: 32, l: 58 }, turretR: 13, barrel: 38 },
-    { id: 'panther', name: 'Panther',   color: '#4a4a2a', accent: '#6a6a4a', gunColor: '#2a2a0a', speed: 2.4, pivot: 1.80, armor: { front: 80, side: 50, rear: 40, turret: 70 }, gun: { caliber: 75, pen: 120, damage: 720, reload: 6.5, range: 900 }, size: { w: 40, l: 72 }, turretR: 16, barrel: 54 },
-    { id: 'tiger',   name: 'Tiger I',   color: '#5a4a2a', accent: '#7a6a4a', gunColor: '#3a2a0a', speed: 2.0, pivot: 1.55, armor: { front: 100, side: 80, rear: 60, turret: 90 }, gun: { caliber: 88, pen: 145, damage: 920, reload: 7.5, range: 1000 }, size: { w: 44, l: 72 }, turretR: 19, barrel: 54 },
-    { id: 't34',     name: 'T-34-85',   color: '#4a5e2a', accent: '#6a7e4a', gunColor: '#2a3e1a', speed: 2.5, pivot: 2.15, armor: { front: 45, side: 40, rear: 30, turret: 55 }, gun: { caliber: 85, pen: 105, damage: 680, reload: 6.0, range: 800 }, size: { w: 34, l: 66 }, turretR: 15, barrel: 46 },
-    { id: 't44',     name: 'T-44',      color: '#3a4e1a', accent: '#5a6e3a', gunColor: '#1a2e0a', speed: 2.7, pivot: 2.05, armor: { front: 70, side: 50, rear: 40, turret: 75 }, gun: { caliber: 85, pen: 115, damage: 700, reload: 5.5, range: 850 }, size: { w: 38, l: 64 }, turretR: 16, barrel: 44 },
-    { id: 'is2',     name: 'IS-2',      color: '#2a3e1a', accent: '#4a5e3a', gunColor: '#0a1e00', speed: 2.1, pivot: 1.50, armor: { front: 90, side: 70, rear: 50, turret: 85 }, gun: { caliber: 122, pen: 155, damage: 1100, reload: 9.0, range: 1100 }, size: { w: 36, l: 76 }, turretR: 18, barrel: 68 },
+    { id: 'panzer',  name: 'Panzer IV', speed: 2.6, pivot: 2.00, traverse: 2.6, armor: { front: 50, side: 30, rear: 20, turret: 45 }, gun: { caliber: 75, pen: 95, damage: 580, reload: 5.0, range: 750 }, size: { w: 32, l: 58 }, turretR: 13, barrel: 38 },
+    { id: 'panther', name: 'Panther',   speed: 2.4, pivot: 1.80, traverse: 2.2, armor: { front: 80, side: 50, rear: 40, turret: 70 }, gun: { caliber: 75, pen: 120, damage: 720, reload: 6.5, range: 900 }, size: { w: 40, l: 72 }, turretR: 16, barrel: 54 },
+    { id: 'tiger',   name: 'Tiger I',   speed: 2.0, pivot: 1.55, traverse: 1.8, armor: { front: 100, side: 80, rear: 60, turret: 90 }, gun: { caliber: 88, pen: 145, damage: 920, reload: 7.5, range: 1000 }, size: { w: 44, l: 72 }, turretR: 19, barrel: 54 },
+    { id: 't34',     name: 'T-34-85',   speed: 2.5, pivot: 2.15, traverse: 2.4, armor: { front: 45, side: 40, rear: 30, turret: 55 }, gun: { caliber: 85, pen: 105, damage: 680, reload: 6.0, range: 800 }, size: { w: 34, l: 66 }, turretR: 15, barrel: 46 },
+    { id: 't44',     name: 'T-44',      speed: 2.7, pivot: 2.05, traverse: 2.3, armor: { front: 70, side: 50, rear: 40, turret: 75 }, gun: { caliber: 85, pen: 115, damage: 700, reload: 5.5, range: 850 }, size: { w: 38, l: 64 }, turretR: 16, barrel: 44 },
+    { id: 'is2',     name: 'IS-2',      speed: 2.1, pivot: 1.50, traverse: 1.7, armor: { front: 90, side: 70, rear: 50, turret: 85 }, gun: { caliber: 122, pen: 155, damage: 1100, reload: 9.0, range: 1100 }, size: { w: 36, l: 76 }, turretR: 18, barrel: 68 },
   ];
 
   // ============ AMMO TYPES ============
@@ -404,6 +71,12 @@
     AP: { name: 'AP', color: '#ffaa44', splash: 0, penMult: 1.0, crewDmg: 0.6 },
     HE: { name: 'HE', color: '#ff6633', splash: 60, penMult: 0.35, crewDmg: 2.0 },
   };
+
+  const CREW_ROLES = ['driver', 'gunner', 'loader', 'commander'];
+  const WRECK_TIME = 30;       // seconds a singleplayer wreck stays on the field
+  const FIRE_DPS = 7;          // hull damage per second while burning
+  const EXT_COOLDOWN = 20;     // seconds before the extinguisher can be used again
+  const GUN_BROKEN_HP = 25;    // gun part hp below which the gun cannot fire
 
   // ============ ENTITY POOLS ============
   // A single FFA bullet pool. Each shell carries a direct reference to the
@@ -435,7 +108,8 @@
   let lastFire = 0;
 
   // ============ CAMERA ============
-  const cam = { x: 0, y: 0 };
+  const cam = { x: 0, y: 0, bx: 0, by: 0, snap: true };   // bx/by: smoothed position before shake
+  const CAM_LOOKAHEAD = 0.25;
 
   // ============ MAP ============
   const MAP_W = 3000, MAP_H = 3000;
@@ -493,509 +167,762 @@
     return c;
   }
 
-    // ============================================================
-  // TANK SILHOUETTES — distinct hull & turret profiles per vehicle
-  //   Hull points   : x = -1 (rear) .. +1 (front), y = -1 (left) .. +1 (right)
-  //   Turret points : normalised to turret radius (1.0 == type.turretR)
   // ============================================================
-  const TANK_SILHOUETTES = {
-    // ---- Panzer IV : slab-sided box hull, angular turret with rear bustle ----
+  // TANK PLAN VIEWS — top-down drawings in real metres, from published
+  // dimensions and plan drawings (Wikipedia, tanks-encyclopedia, Jentz/Doyle).
+  //   Frame: origin = turret ring centre, +x = forward, +y = right side.
+  //   F = ring-to-hull-front, len = hull length, wid = width over tracks/skirts.
+  //   Each sprite is scaled so hull length == type.size.l (the hitbox length).
+  // ============================================================
+  const SPRITE_SS = 2;          // supersample: bake at 2x, draw at 1x
+  const BARREL_EXAG = 1.5;      // real barrels are ~2px wide at game scale; thicken for legibility
+  const PAINT = {
+    dunkelgelb: '#a8955f', olivgrun: '#57603d', rotbraun: '#6e4b35',
+    soviet4bo: '#535e36', track: '#34302a', rust: '#5a3a26',
+  };
+
+  // Mirror a half outline (front to rear, y >= 0) into a closed symmetric polygon.
+  function sym(half) {
+    return half.map(([x, y]) => [x, -y]).concat(half.slice().reverse());
+  }
+  function polyM(g, pts) {
+    g.beginPath();
+    g.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+    g.closePath();
+  }
+  // Deterministic RNG so every client bakes the same camouflage.
+  function seededRng(seed) {
+    return () => {
+      seed = (seed + 0x6D2B79F5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // ---- detail primitives (metre space; px = one logical pixel in metres) ----
+  function seam(g, px, x0, y0, x1, y1) {
+    g.lineCap = 'butt';
+    g.lineWidth = px * 0.9;
+    g.strokeStyle = 'rgba(0,0,0,0.42)';
+    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+    g.lineWidth = px * 0.5;
+    g.strokeStyle = 'rgba(255,245,215,0.14)';
+    g.beginPath(); g.moveTo(x0 + px * 0.7, y0 + px * 0.7); g.lineTo(x1 + px * 0.7, y1 + px * 0.7); g.stroke();
+  }
+  function hatchR(g, px, x, y, lx, ly) {
+    const x0 = x - lx / 2, y0 = y - ly / 2;
+    g.fillStyle = 'rgba(0,0,0,0.08)';
+    g.fillRect(x0, y0, lx, ly);
+    g.lineWidth = px * 0.9;
+    g.strokeStyle = 'rgba(0,0,0,0.5)';
+    g.strokeRect(x0, y0, lx, ly);
+    g.strokeStyle = 'rgba(255,245,215,0.18)';
+    g.lineWidth = px * 0.5;
+    g.beginPath(); g.moveTo(x0 + px, y0 + ly - px); g.lineTo(x0 + px, y0 + px); g.lineTo(x0 + lx - px, y0 + px); g.stroke();
+    g.fillStyle = 'rgba(0,0,0,0.45)';  // hinges on the rear edge
+    g.fillRect(x0 - px * 0.6, y0 + ly * 0.15, px * 1.4, ly * 0.18);
+    g.fillRect(x0 - px * 0.6, y0 + ly * 0.67, px * 1.4, ly * 0.18);
+  }
+  function hatchC(g, px, x, y, r) {
+    const gr = g.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+    gr.addColorStop(0, 'rgba(255,245,215,0.14)');
+    gr.addColorStop(1, 'rgba(0,0,0,0.18)');
+    g.fillStyle = gr;
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    g.lineWidth = px * 0.9;
+    g.strokeStyle = 'rgba(0,0,0,0.5)';
+    g.stroke();
+    g.fillStyle = 'rgba(0,0,0,0.45)';
+    g.fillRect(x - r - px * 0.5, y - r * 0.2, px * 1.4, r * 0.4);
+  }
+  function grille(g, px, x, y, lx, ly, alongX) {
+    const x0 = x - lx / 2, y0 = y - ly / 2;
+    g.fillStyle = 'rgba(10,8,5,0.55)';
+    g.fillRect(x0, y0, lx, ly);
+    g.lineWidth = px * 0.6;
+    g.strokeStyle = 'rgba(255,240,210,0.17)';
+    g.beginPath();
+    if (alongX) for (let yy = y0 + 0.05; yy < y0 + ly; yy += 0.075) { g.moveTo(x0, yy); g.lineTo(x0 + lx, yy); }
+    else for (let xx = x0 + 0.05; xx < x0 + lx; xx += 0.075) { g.moveTo(xx, y0); g.lineTo(xx, y0 + ly); }
+    g.stroke();
+    g.lineWidth = px * 0.9;
+    g.strokeStyle = 'rgba(0,0,0,0.55)';
+    g.strokeRect(x0, y0, lx, ly);
+  }
+  function fan(g, px, x, y, r) {
+    g.fillStyle = 'rgba(10,8,5,0.55)';
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    g.lineWidth = px * 0.5;
+    g.strokeStyle = 'rgba(255,240,210,0.16)';
+    for (let rr = r * 0.35; rr < r; rr += r * 0.3) { g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.stroke(); }
+    g.beginPath(); g.moveTo(x - r, y); g.lineTo(x + r, y); g.moveTo(x, y - r); g.lineTo(x, y + r); g.stroke();
+    g.lineWidth = px * 0.9;
+    g.strokeStyle = 'rgba(0,0,0,0.55)';
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
+  }
+  function periscope(g, px, x, y, a) {
+    g.save(); g.translate(x, y); g.rotate(a || 0);
+    g.fillStyle = 'rgba(15,15,15,0.75)';
+    g.fillRect(-0.05, -0.09, 0.1, 0.18);
+    g.fillStyle = 'rgba(150,190,200,0.45)';
+    g.fillRect(0.02, -0.07, px * 0.8, 0.14);
+    g.restore();
+  }
+  function cupola(g, px, x, y, r, n) {
+    const gr = g.createRadialGradient(x - r * 0.4, y - r * 0.4, r * 0.1, x, y, r);
+    gr.addColorStop(0, 'rgba(255,245,215,0.22)');
+    gr.addColorStop(1, 'rgba(0,0,0,0.25)');
+    g.fillStyle = gr;
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    g.lineWidth = px;
+    g.strokeStyle = 'rgba(0,0,0,0.6)';
+    g.stroke();
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      periscope(g, px, x + Math.cos(a) * r * 0.82, y + Math.sin(a) * r * 0.82, a);
+    }
+    hatchC(g, px, x, y, r * 0.55);
+  }
+  function rows(g, px, x0, x1, y, w, pitch) {   // spare track links laid along x
+    for (let x = x0; x < x1 - pitch * 0.5; x += pitch) {
+      g.fillStyle = '#3b352d';
+      g.fillRect(x, y - w / 2, pitch - px * 0.8, w);
+      g.fillStyle = 'rgba(190,180,160,0.22)';
+      g.fillRect(x + px * 0.4, y - w / 2, pitch * 0.35, w);
+    }
+  }
+  function cylinder(g, x0, x1, y, r0, r1, col, hiMul, loMul) {   // along x, shaded across y
+    const r = Math.max(r0, r1);
+    const gr = g.createLinearGradient(0, y - r, 0, y + r);
+    gr.addColorStop(0, shade(col, hiMul || 1.5));
+    gr.addColorStop(0.35, shade(col, 1.15));
+    gr.addColorStop(0.7, col);
+    gr.addColorStop(1, shade(col, loMul || 0.45));
+    g.fillStyle = gr;
+    polyM(g, [[x0, y - r0], [x1, y - r1], [x1, y + r1], [x0, y + r0]]);
+    g.fill();
+  }
+  function drum(g, px, x, y, len, r, col) {   // external fuel drum, lying along x
+    cylinder(g, x - len / 2, x + len / 2, y, r, r, col);
+    g.lineWidth = px * 0.8;
+    g.strokeStyle = 'rgba(0,0,0,0.5)';
+    g.strokeRect(x - len / 2, y - r, len, r * 2);
+    g.beginPath();
+    g.moveTo(x - len * 0.25, y - r); g.lineTo(x - len * 0.25, y + r);
+    g.moveTo(x + len * 0.25, y - r); g.lineTo(x + len * 0.25, y + r);
+    g.stroke();
+  }
+  function pipe(g, px, x, y, r) {   // vertical exhaust seen from above
+    g.fillStyle = PAINT.rust;
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#120d09';
+    g.beginPath(); g.arc(x, y, r * 0.55, 0, Math.PI * 2); g.fill();
+    g.lineWidth = px * 0.7;
+    g.strokeStyle = 'rgba(255,200,150,0.18)';
+    g.beginPath(); g.arc(x, y, r * 0.9, Math.PI, Math.PI * 1.6); g.stroke();
+  }
+  function cable(g, px, x0, x1, y) {   // tow cable, twisted
+    g.lineWidth = px * 1.4;
+    g.strokeStyle = '#2b2620';
+    g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke();
+    g.lineWidth = px * 0.6;
+    g.strokeStyle = 'rgba(200,190,170,0.3)';
+    g.beginPath();
+    for (let x = x0; x < x1; x += 0.08) { g.moveTo(x, y - px * 0.6); g.lineTo(x + 0.04, y + px * 0.6); }
+    g.stroke();
+  }
+  function box(g, px, x, y, lx, ly) {   // painted stowage box (detail pass draws its edges)
+    g.lineWidth = px * 0.9;
+    g.strokeStyle = 'rgba(0,0,0,0.5)';
+    g.strokeRect(x - lx / 2, y - ly / 2, lx, ly);
+    g.fillStyle = 'rgba(255,245,215,0.12)';
+    g.fillRect(x - lx / 2, y - ly / 2, lx, px);
+  }
+  function slope(g, x0, x1, yIn, yOut, alpha) {   // sloped plate: darken toward its outer edge
+    const gr = g.createLinearGradient(0, yIn, 0, yOut);
+    gr.addColorStop(0, 'rgba(0,0,0,0)');
+    gr.addColorStop(1, `rgba(0,0,0,${alpha})`);
+    g.fillStyle = gr;
+    g.fillRect(Math.min(x0, x1), Math.min(yIn, yOut), Math.abs(x1 - x0), Math.abs(yOut - yIn));
+  }
+
+  // ---- per-vehicle specs ----
+  //   hull.deck   : symmetric half outline of the upper hull, front to rear
+  //   hull.fender : painted mudguard strips over the tracks [x0, x1, yIn, yOut]
+  //   hull.skirt  : Schürzen [x0, x1, yIn, yOut, plates]
+  //   paint(P,px) : extra painted shapes (boxes, drums) on the paint layer
+  //   detail(g,px): plates, hatches, grilles, tools on top of the paint
+  const TANK_ART = {
+    // Panzer IV Ausf. H: 5.92 x 2.88 m (3.29 m over Schürzen), 40 cm tracks,
+    // stepped nose, ring near mid-hull, turret skirts and rear stowage bin.
     panzer: {
-      hull: [
-        [-1.00, -1.00], [ 0.70, -1.00], [ 0.92, -0.88], [ 1.00, -0.58],
-        [ 1.00,  0.58], [ 0.92,  0.88], [ 0.70,  1.00], [-1.00,  1.00],
-      ],
-      fender: { front: 0.70, rear: -1.00 },
+      camo: 'german', len: 5.92, F: 2.85, wid: 3.29, trk: { y: 1.24, w: 0.40, pitch: 0.12, drive: 'front' },
+      hull: {
+        deck: [[2.85, 0.90], [2.40, 0.95], [2.36, 1.06], [-3.02, 1.06], [-3.07, 1.0]],
+        fender: [2.95, -3.07, 1.06, 1.46],
+        skirt: [1.95, -2.80, 1.50, 1.59, 6],
+      },
+      paint(P, px) {},
+      detail(g, px) {
+        seam(g, px, 2.36, -1.06, 2.36, 1.06);
+        hatchR(g, px, 2.62, -0.42, 0.28, 0.55);       // brake access hatches
+        hatchR(g, px, 2.62, 0.42, 0.28, 0.55);
+        for (const s of [-1, 1]) rows(g, px, 2.72, 2.84, 0.5 * s, 0.7, 0.11);
+        g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(2.30, -0.70, 0.08, 0.30);   // driver visor
+        hatchC(g, px, 2.32, 0.52, 0.10);                                         // hull MG ball
+        cylinder(g, 2.38, 2.62, 0.52, 0.025, 0.02, '#26231f');
+        hatchR(g, px, 1.85, -0.56, 0.50, 0.58);       // driver / radio-op roof hatches
+        hatchR(g, px, 1.85, 0.56, 0.50, 0.58);
+        seam(g, px, -1.05, -1.06, -1.05, 1.06);
+        hatchR(g, px, -1.75, -0.44, 1.0, 0.72);       // engine deck covers
+        hatchR(g, px, -1.75, 0.44, 1.0, 0.72);
+        grille(g, px, -2.62, 0, 0.42, 1.5, false);
+        cylinder(g, -3.15, -2.95, -0.2, 0.15, 0.15, PAINT.rust);   // transverse muffler (seen end-on as a drum)
+        for (const s of [-1, 1]) for (let x = 2.4; x > -2.8; x -= 0.95) seam(g, px, x, 1.06 * s, x, 1.46 * s);
+        cable(g, px, -2.6, 0.9, -1.3);
+        g.fillStyle = '#2a2622'; g.fillRect(-2.3, 1.15, 0.9, 0.12);   // jack + shovel
+        g.fillRect(0.2, 1.22, 1.1, 0.06);
+      },
       turret: {
-        pts: [
-          [ 1.00, -0.42], [ 0.70, -0.82], [-0.26, -0.92], [-1.00, -0.74],
-          [-1.00,  0.74], [-0.26,  0.92], [ 0.70,  0.82], [ 1.00,  0.42],
-        ],
-        mantlet:  { w: 11, h: 12.5 },
-        barrelW:  6.2,
-        muzzle:   'single',
-        cupola:   { x: -0.38, y: -0.42, r: 0.34 },
-        hatches:  [{ x: 0.32, y: 0.44, r: 0.26 }],
-        vents:    [],
+        body: [[0.95, 0.60], [0.72, 0.86], [-0.88, 0.95], [-0.96, 0.82]],
+        bin: [[-0.96, 0.70], [-1.46, 0.70], [-1.52, 0.55]],
+        skirt: [[0.45, 1.22], [-1.05, 1.22], [-1.62, 0.98], [-1.72, 0]],
+        mantlet: [[1.20, 0.30], [0.92, 0.36]],
+        barrel: { x0: 1.18, r0: 0.105, r1: 0.085 }, brake: { len: 0.38, r: 0.17, baffles: 2 },
+        detail(g, px) {
+          cupola(g, px, -0.62, 0, 0.40, 6);
+          hatchC(g, px, 0.42, 0.28, 0.10);            // ventilator
+          hatchC(g, px, 0.30, -0.36, 0.07);           // signal port
+          for (const s of [-1, 1]) { seam(g, px, 0.1, 0.9 * s, -0.55, 0.92 * s); }   // side door outlines
+          seam(g, px, -0.96, -0.70, -0.96, 0.70);
+          hatchR(g, px, -1.22, 0, 0.36, 0.9);
+        },
       },
     },
 
-    // ---- Panther : long sloped hull, rounded-front turret w/ flat rear ----
+    // Panther Ausf. G: 6.87 x 3.42 m over skirts, 66 cm tracks, long 55° glacis,
+    // sloped side plates over the tracks, cupola left-rear, Saukopf mantlet.
     panther: {
-      hull: [
-        [-1.00, -1.00], [ 0.62, -1.00], [ 0.88, -0.86], [ 0.98, -0.48],
-        [ 0.98,  0.48], [ 0.88,  0.86], [ 0.62,  1.00], [-1.00,  1.00],
-      ],
-      fender: { front: 0.62, rear: -1.00 },
+      camo: 'german', len: 6.87, F: 2.95, wid: 3.42, trk: { y: 1.30, w: 0.66, pitch: 0.15, drive: 'front' },
+      hull: {
+        deck: [[2.95, 1.40], [2.70, 1.60], [-3.82, 1.60], [-3.92, 1.45]],
+        skirt: [1.30, -3.55, 1.64, 1.71, 5],
+      },
+      paint(P, px) {},
+      detail(g, px) {
+        const gl = g.createLinearGradient(2.95, 0, 1.55, 0);   // glacis catches the light
+        gl.addColorStop(0, 'rgba(255,245,215,0.16)'); gl.addColorStop(1, 'rgba(255,245,215,0.02)');
+        g.fillStyle = gl; g.fillRect(1.55, -1.6, 1.4, 3.2);
+        seam(g, px, 1.55, -1.60, 1.55, 1.60);
+        for (const s of [-1, 1]) { slope(g, 1.55, -3.85, 1.12 * s, 1.60 * s, 0.32); seam(g, px, 1.55, 1.12 * s, -3.85, 1.12 * s); }
+        hatchC(g, px, 2.05, 0.66, 0.12);                          // Kugelblende MG
+        cylinder(g, 2.12, 2.4, 0.66, 0.03, 0.025, '#26231f');
+        hatchR(g, px, 1.12, -0.62, 0.55, 0.52); periscope(g, px, 1.45, -0.62);
+        hatchR(g, px, 1.12, 0.62, 0.55, 0.52);  periscope(g, px, 1.45, 0.62);
+        seam(g, px, -1.25, -1.12, -1.25, 1.12);
+        hatchR(g, px, -2.25, 0, 1.0, 0.72);                       // engine access
+        grille(g, px, -1.75, -0.80, 0.62, 0.55, true);
+        grille(g, px, -1.75, 0.80, 0.62, 0.55, true);
+        fan(g, px, -2.75, -0.80, 0.30); fan(g, px, -2.75, 0.80, 0.30);
+        pipe(g, px, -3.82, -0.46, 0.11); pipe(g, px, -3.82, 0.46, 0.11);
+        cable(g, px, -3.2, 0.8, -1.38);
+        cylinder(g, -2.9, 0.9, 1.40, 0.04, 0.04, '#3a3326');        // barrel cleaning rods
+      },
       turret: {
-        pts: [
-          [ 1.00, -0.38], [ 0.80, -0.76], [ 0.24, -0.94], [-0.62, -0.88],
-          [-0.88, -0.58], [-0.88,  0.58], [-0.62,  0.88], [ 0.24,  0.94],
-          [ 0.80,  0.76], [ 1.00,  0.38],
-        ],
-        mantlet:  { w: 12, h: 13 },
-        barrelW:  6.6,
-        muzzle:   'double',
-        cupola:   { x: -0.34, y: -0.40, r: 0.32 },
-        hatches:  [{ x: 0.34, y: 0.40, r: 0.26 }],
-        vents:    [],
+        body: [[1.02, 0.68], [0.92, 0.78], [-1.72, 1.12], [-1.80, 1.0]],
+        mantlet: [[1.50, 0.26], [1.40, 0.44], [1.15, 0.55], [0.98, 0.56]],
+        barrel: { x0: 1.45, r0: 0.12, r1: 0.09 }, brake: { len: 0.44, r: 0.16, baffles: 2 },
+        detail(g, px) {
+          seam(g, px, 0.78, -0.78, 0.78, 0.78);
+          cupola(g, px, -0.95, -0.62, 0.42, 7);
+          periscope(g, px, 0.1, 0.58);
+          hatchC(g, px, 0.55, 0.12, 0.09);            // fan
+          hatchC(g, px, -1.05, 0.55, 0.12);           // Nahverteidigungswaffe
+          hatchC(g, px, -1.62, 0, 0.26);              // rear escape hatch
+        },
       },
     },
 
-    // ---- Tiger I : big boxy hull, wide horseshoe turret ----
+    // Tiger I (mid): 6.32 x 3.55 m, 72.5 cm tracks, slab-sided superstructure
+    // over the tracks, vertical front plate, horseshoe turret with Rommelkiste.
     tiger: {
-      hull: [
-        [-1.00, -1.00], [ 0.80, -1.00], [ 0.96, -0.90], [ 1.00, -0.60],
-        [ 1.00,  0.60], [ 0.96,  0.90], [ 0.80,  1.00], [-1.00,  1.00],
-      ],
-      fender: { front: 0.80, rear: -1.00 },
+      camo: 'german', len: 6.32, F: 3.10, wid: 3.55, trk: { y: 1.41, w: 0.725, pitch: 0.13, drive: 'front' },
+      hull: {
+        deck: [[3.10, 0.90], [2.85, 0.95], [2.85, 1.48], [-3.18, 1.48], [-3.22, 1.42]],
+        fender: [3.20, -3.10, 1.48, 1.78],
+      },
+      paint(P, px) {},
+      detail(g, px) {
+        seam(g, px, 2.85, -1.48, 2.85, 1.48);
+        g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(2.78, -0.95, 0.09, 0.40);   // driver visor
+        hatchC(g, px, 2.82, 0.60, 0.12);
+        cylinder(g, 2.9, 3.15, 0.60, 0.03, 0.025, '#26231f');
+        rows(g, px, 2.88, 3.06, 0, 1.1, 0.13);
+        hatchC(g, px, 2.20, -0.80, 0.33); periscope(g, px, 2.58, -0.80);
+        hatchC(g, px, 2.20, 0.80, 0.33);  periscope(g, px, 2.58, 0.80);
+        seam(g, px, 1.55, -1.48, 1.55, 1.48);
+        seam(g, px, -1.45, -1.48, -1.45, 1.48);
+        hatchR(g, px, -2.25, 0, 1.1, 0.80);
+        grille(g, px, -1.95, -1.0, 0.85, 0.55, true); grille(g, px, -1.95, 1.0, 0.85, 0.55, true);
+        fan(g, px, -2.80, -1.0, 0.28); fan(g, px, -2.80, 1.0, 0.28);
+        for (const s of [-1, 1]) {
+          g.fillStyle = '#2c2722'; g.fillRect(-3.40, 0.40 * s - 0.17, 0.22, 0.34);   // exhaust guards
+          pipe(g, px, -3.30, 0.55 * s, 0.10);
+          for (let x = 2.6; x > -3.0; x -= 0.75) seam(g, px, x, 1.48 * s, x, 1.78 * s);
+        }
+        cable(g, px, -3.0, 1.2, -1.32);
+        cylinder(g, -2.8, 1.4, 1.34, 0.04, 0.04, '#3a3326');
+      },
       turret: {
-        pts: [
-          [ 0.96, -0.36], [ 0.84, -0.74], [ 0.40, -0.94], [-0.34, -1.00],
-          [-0.82, -0.78], [-0.96, -0.42], [-0.96,  0.42], [-0.82,  0.78],
-          [-0.34,  1.00], [ 0.40,  0.94], [ 0.84,  0.74], [ 0.96,  0.36],
-        ],
-        mantlet:  { w: 13, h: 14 },
-        barrelW:  6.8,
-        muzzle:   'double',
-        cupola:   { x: -0.32, y: -0.44, r: 0.36 },
-        hatches:  [{ x: 0.34, y: 0.46, r: 0.26 }],
-        vents:    [],
+        body: [[0.98, 1.0], [0.62, 1.26], [-0.6, 1.32], [-1.28, 1.08], [-1.62, 0.6], [-1.70, 0]],
+        bin: [[-1.58, 0.66], [-2.12, 0.66], [-2.18, 0.5]],
+        mantlet: [[1.32, 0.88], [0.96, 0.92]],
+        barrel: { x0: 1.30, r0: 0.15, r1: 0.11 }, brake: { len: 0.50, r: 0.21, baffles: 2 },
+        detail(g, px) {
+          hatchC(g, px, 1.40, 0, 0.19);                   // gun boss on mantlet
+          g.fillStyle = 'rgba(0,0,0,0.6)';
+          g.fillRect(1.28, -0.55, 0.05, 0.12); g.fillRect(1.28, -0.38, 0.05, 0.12);   // binocular sight ports
+          cupola(g, px, -0.72, -0.74, 0.42, 7);
+          hatchC(g, px, -0.32, 0.66, 0.30);
+          hatchC(g, px, 0.55, 0.22, 0.09);
+          hatchR(g, px, -1.86, 0, 0.42, 1.18);
+        },
       },
     },
 
-    // ---- T-34-85 : sloped hull w/ big front chamfers, hexagonal turret ----
+    // T-34-85 (1944): 6.10 x 3.00 m, 50 cm Christie tracks, single sloped glacis,
+    // sponsons over the tracks, turret well forward, drums on the rear sponsons.
     t34: {
-      hull: [
-        [-0.90, -1.00], [ 0.56, -1.00], [ 0.88, -0.74], [ 0.98, -0.36],
-        [ 0.98,  0.36], [ 0.88,  0.74], [ 0.56,  1.00], [-0.90,  1.00],
-        [-1.00,  0.86], [-1.00, -0.86],
-      ],
-      fender: { front: 0.56, rear: -0.90 },
+      camo: 'soviet', len: 6.10, F: 2.55, wid: 3.00, trk: { y: 1.25, w: 0.50, pitch: 0.17, drive: 'rear', horns: true },
+      hull: {
+        deck: [[2.55, 0.92], [2.48, 1.05], [1.55, 1.22], [-3.15, 1.22], [-3.55, 1.00]],
+        fender: [2.30, -3.30, 1.22, 1.50],
+      },
+      paint(P, px) {
+        drum(P, px, -1.65, 1.34, 0.85, 0.19, PAINT.soviet4bo);
+        drum(P, px, -2.65, 1.34, 0.85, 0.19, PAINT.soviet4bo);
+        drum(P, px, -2.15, -1.34, 0.85, 0.19, PAINT.soviet4bo);
+        P.fillStyle = PAINT.soviet4bo; P.fillRect(0.4, -1.47, 0.9, 0.24);   // stowage box
+      },
+      detail(g, px) {
+        const gl = g.createLinearGradient(2.55, 0, 1.55, 0);
+        gl.addColorStop(0, 'rgba(255,245,215,0.16)'); gl.addColorStop(1, 'rgba(255,245,215,0.02)');
+        g.fillStyle = gl; g.fillRect(1.55, -1.22, 1.0, 2.44);
+        seam(g, px, 1.55, -1.22, 1.55, 1.22);
+        for (const s of [-1, 1]) { slope(g, 1.55, -3.15, 1.0 * s, 1.22 * s, 0.30); seam(g, px, 1.55, 1.0 * s, -3.15, 1.0 * s); }
+        hatchR(g, px, 2.02, -0.30, 0.55, 0.50);         // driver hatch
+        periscope(g, px, 2.18, -0.42); periscope(g, px, 2.18, -0.18);
+        hatchC(g, px, 2.20, 0.56, 0.11);                // DT ball mount
+        cylinder(g, 2.27, 2.5, 0.56, 0.025, 0.02, '#26231f');
+        hatchC(g, px, 2.32, -0.86, 0.07);               // headlight
+        seam(g, px, -1.10, -1.0, -1.10, 1.0);
+        hatchR(g, px, -1.70, 0, 0.90, 0.60);
+        grille(g, px, -1.70, -0.78, 0.90, 0.30, false); grille(g, px, -1.70, 0.78, 0.90, 0.30, false);
+        grille(g, px, -2.70, 0, 0.55, 1.75, false);
+        seam(g, px, -3.15, -1.0, -3.15, 1.0);
+        g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(-3.55, -1.0, 0.40, 2.0);   // sloped rear plate
+        hatchC(g, px, -3.33, 0, 0.30);
+        pipe(g, px, -3.45, -0.72, 0.08); pipe(g, px, -3.45, 0.72, 0.08);
+        box(g, px, 0.85, -1.35, 0.9, 0.24);
+        rows(g, px, 1.1, 2.0, 1.36, 0.22, 0.17);
+        cable(g, px, -2.9, 0.2, -1.12);
+      },
       turret: {
-        pts: [
-          [ 1.00, -0.24], [ 0.82, -0.68], [ 0.34, -0.90], [-0.42, -0.94],
-          [-0.86, -0.66], [-0.92, -0.26], [-0.92,  0.26], [-0.86,  0.66],
-          [-0.42,  0.94], [ 0.34,  0.90], [ 0.82,  0.68], [ 1.00,  0.24],
-        ],
-        mantlet:  { w: 12, h: 13 },
-        barrelW:  6.4,
-        muzzle:   'none',
-        cupola:   null,
-        hatches:  [
-          { x: -0.10, y: -0.44, r: 0.30 },
-          { x:  0.34, y:  0.36, r: 0.26 },
-        ],
-        vents:    [{ x: -0.46, y: 0.02, r: 0.16 }],
+        body: [[1.00, 0.72], [0.75, 1.04], [0.2, 1.18], [-0.8, 1.16], [-1.35, 0.94], [-1.60, 0.45], [-1.65, 0]],
+        mantlet: [[1.36, 0.38], [1.28, 0.54], [0.98, 0.58]],
+        barrel: { x0: 1.32, r0: 0.11, r1: 0.085 }, brake: null,
+        cast: true,
+        detail(g, px) {
+          cupola(g, px, -0.55, -0.62, 0.38, 5);
+          hatchC(g, px, -0.52, 0.60, 0.30);
+          hatchC(g, px, -1.18, -0.28, 0.15); hatchC(g, px, -1.18, 0.28, 0.15);   // vent domes
+          periscope(g, px, 0.40, -0.55); periscope(g, px, 0.40, 0.55);
+        },
       },
     },
 
-    // ---- T-44 : low sloped hull, angular rounded-front turret ----
+    // T-44(-85): 6.07 x 3.18 m, low flat-sided hull without sponsons, wide fenders,
+    // transverse engine lets the turret sit at mid-hull; no hull MG.
     t44: {
-      hull: [
-        [-0.92, -1.00], [ 0.52, -1.00], [ 0.86, -0.72], [ 0.98, -0.32],
-        [ 0.98,  0.32], [ 0.86,  0.72], [ 0.52,  1.00], [-0.92,  1.00],
-        [-1.00,  0.86], [-1.00, -0.86],
-      ],
-      fender: { front: 0.52, rear: -0.92 },
+      camo: 'soviet', len: 6.07, F: 3.00, wid: 3.18, trk: { y: 1.34, w: 0.50, pitch: 0.16, drive: 'rear', horns: true },
+      hull: {
+        deck: [[3.00, 1.02], [2.92, 1.16], [1.95, 1.18], [-2.95, 1.18], [-3.07, 1.10]],
+        fender: [2.85, -2.95, 1.18, 1.59],
+      },
+      paint(P, px) {
+        drum(P, px, -1.80, 1.40, 0.80, 0.18, PAINT.soviet4bo);
+        drum(P, px, -1.80, -1.40, 0.80, 0.18, PAINT.soviet4bo);
+        P.fillStyle = PAINT.soviet4bo;
+        P.fillRect(0.3, 1.24, 1.0, 0.30); P.fillRect(0.3, -1.54, 1.0, 0.30);
+      },
+      detail(g, px) {
+        const gl = g.createLinearGradient(3.0, 0, 1.95, 0);
+        gl.addColorStop(0, 'rgba(255,245,215,0.16)'); gl.addColorStop(1, 'rgba(255,245,215,0.02)');
+        g.fillStyle = gl; g.fillRect(1.95, -1.18, 1.05, 2.36);
+        seam(g, px, 1.95, -1.18, 1.95, 1.18);
+        hatchR(g, px, 1.55, -0.62, 0.52, 0.50); periscope(g, px, 1.86, -0.62);
+        hatchC(g, px, 2.70, -0.90, 0.07); hatchC(g, px, 2.70, 0.90, 0.07);
+        seam(g, px, -1.10, -1.18, -1.10, 1.18);
+        grille(g, px, -1.55, 0, 0.45, 1.70, true);
+        hatchR(g, px, -2.20, 0, 0.60, 1.0);
+        grille(g, px, -2.75, 0, 0.30, 2.0, true);
+        pipe(g, px, -3.0, -0.85, 0.08); pipe(g, px, -3.0, 0.85, 0.08);
+        box(g, px, 0.8, 1.39, 1.0, 0.30); box(g, px, 0.8, -1.39, 1.0, 0.30);
+        for (const s of [-1, 1]) rows(g, px, 1.4, 2.6, 1.40 * s, 0.24, 0.16);
+        cable(g, px, -2.7, -0.2, -1.05);
+      },
       turret: {
-        pts: [
-          [ 1.00, -0.16], [ 0.68, -0.74], [ 0.10, -0.94], [-0.56, -0.88],
-          [-0.88, -0.52], [-0.92,  0.00], [-0.88,  0.52], [-0.56,  0.88],
-          [ 0.10,  0.94], [ 0.68,  0.74], [ 1.00,  0.16],
-        ],
-        mantlet:  { w: 12, h: 12.5 },
-        barrelW:  6.4,
-        muzzle:   'none',
-        cupola:   { x: -0.40, y: -0.34, r: 0.28 },
-        hatches:  [{ x: 0.28, y: 0.38, r: 0.26 }],
-        vents:    [],
+        body: [[1.15, 0.64], [0.85, 1.04], [0.1, 1.22], [-0.9, 1.18], [-1.35, 0.90], [-1.50, 0.40], [-1.55, 0]],
+        mantlet: [[1.46, 0.38], [1.38, 0.54], [1.10, 0.58]],
+        barrel: { x0: 1.42, r0: 0.11, r1: 0.085 }, brake: null,
+        cast: true,
+        detail(g, px) {
+          cupola(g, px, -0.45, -0.62, 0.38, 5);
+          hatchC(g, px, -0.42, 0.62, 0.30);
+          hatchC(g, px, -1.10, 0.20, 0.15);
+          periscope(g, px, 0.45, 0.62);
+        },
       },
     },
 
-    // ---- IS-2 : heavy boxy hull, big cast oval turret ----
+    // IS-2 (1944, straight glacis): 6.77 x 3.07 m, 65 cm tracks, long engine deck,
+    // big cast turret forward of centre, D-25T with double-baffle brake.
     is2: {
-      hull: [
-        [-1.00, -1.00], [ 0.58, -1.00], [ 0.88, -0.82], [ 1.00, -0.42],
-        [ 1.00,  0.42], [ 0.88,  0.82], [ 0.58,  1.00], [-1.00,  1.00],
-      ],
-      fender: { front: 0.58, rear: -1.00 },
+      camo: 'soviet', len: 6.77, F: 2.70, wid: 3.07, trk: { y: 1.21, w: 0.65, pitch: 0.16, drive: 'rear', horns: true },
+      hull: {
+        deck: [[2.70, 0.88], [2.62, 1.04], [1.70, 1.18], [-3.62, 1.18], [-4.07, 1.0]],
+        fender: [2.40, -3.85, 1.18, 1.535],
+      },
+      paint(P, px) {
+        drum(P, px, -2.40, 1.36, 0.85, 0.17, PAINT.soviet4bo);
+        drum(P, px, -3.35, 1.36, 0.85, 0.17, PAINT.soviet4bo);
+        drum(P, px, -2.40, -1.36, 0.85, 0.17, PAINT.soviet4bo);
+        P.fillStyle = PAINT.soviet4bo;
+        P.fillRect(0.6, 1.22, 1.0, 0.28); P.fillRect(0.6, -1.50, 1.0, 0.28);
+      },
+      detail(g, px) {
+        const gl = g.createLinearGradient(2.70, 0, 1.70, 0);
+        gl.addColorStop(0, 'rgba(255,245,215,0.16)'); gl.addColorStop(1, 'rgba(255,245,215,0.02)');
+        g.fillStyle = gl; g.fillRect(1.70, -1.18, 1.0, 2.36);
+        seam(g, px, 1.70, -1.18, 1.70, 1.18);
+        for (const s of [-1, 1]) { slope(g, 1.70, -3.62, 0.98 * s, 1.18 * s, 0.28); seam(g, px, 1.70, 0.98 * s, -3.62, 0.98 * s); }
+        g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(2.05, -0.48, 0.12, 0.26);   // driver visor plug
+        periscope(g, px, 1.55, -0.45); periscope(g, px, 1.55, -0.20);
+        hatchC(g, px, 2.40, -0.82, 0.07); hatchC(g, px, 2.40, 0.82, 0.07);
+        seam(g, px, -1.00, -0.98, -1.00, 0.98);
+        hatchR(g, px, -1.65, 0, 0.80, 0.80);
+        grille(g, px, -1.65, -0.78, 0.80, 0.34, false); grille(g, px, -1.65, 0.78, 0.80, 0.34, false);
+        grille(g, px, -2.85, 0, 1.0, 1.85, false);
+        seam(g, px, -3.62, -0.98, -3.62, 0.98);
+        g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(-4.05, -1.0, 0.43, 2.0);
+        pipe(g, px, -3.85, -0.66, 0.09); pipe(g, px, -3.85, 0.66, 0.09);
+        box(g, px, 1.1, 1.36, 1.0, 0.28); box(g, px, 1.1, -1.36, 1.0, 0.28);
+        cable(g, px, -3.3, 0.2, -1.08);
+      },
       turret: {
-        pts: [
-          [ 0.94, -0.42], [ 0.76, -0.78], [ 0.26, -0.96], [-0.46, -0.96],
-          [-0.84, -0.72], [-0.96, -0.34], [-0.96,  0.34], [-0.84,  0.72],
-          [-0.46,  0.96], [ 0.26,  0.96], [ 0.76,  0.78], [ 0.94,  0.42],
-        ],
-        mantlet:  { w: 14, h: 15 },
-        barrelW:  8.0,
-        muzzle:   'is2',
-        cupola:   { x: -0.38, y: -0.42, r: 0.32 },
-        hatches:  [{ x: 0.32, y: 0.42, r: 0.28 }],
-        vents:    [],
+        body: [[1.00, 0.84], [0.70, 1.14], [0.0, 1.32], [-0.9, 1.30], [-1.45, 1.04], [-1.75, 0.55], [-1.82, 0]],
+        mantlet: [[1.42, 0.42], [1.34, 0.62], [0.98, 0.74]],
+        barrel: { x0: 1.40, r0: 0.15, r1: 0.115 }, brake: { len: 0.52, r: 0.20, baffles: 2 },
+        cast: true,
+        detail(g, px) {
+          cupola(g, px, -0.60, -0.76, 0.42, 6);
+          hatchC(g, px, -0.50, 0.72, 0.32);
+          g.lineWidth = px * 1.2; g.strokeStyle = 'rgba(20,18,15,0.7)';    // DShK ring mount
+          g.beginPath(); g.arc(-0.50, 0.72, 0.42, 0, Math.PI * 2); g.stroke();
+          hatchC(g, px, -1.38, 0, 0.16);
+          periscope(g, px, 0.40, -0.62); periscope(g, px, 0.40, 0.62);
+        },
       },
     },
   };
 
-  // Build a closed Path2D from a normalised point list.
-  function polyPath(pts, sx, sy) {
-    const p = new Path2D();
-    p.moveTo(pts[0][0] * sx, pts[0][1] * sy);
-    for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0] * sx, pts[i][1] * sy);
-    p.closePath();
-    return p;
-  }
-
-  // Per-vehicle muzzle device: 'none' | 'single' | 'double' | 'is2'
-  function drawMuzzleBrake(tg, barrelLen, bw, style) {
-    const half = bw / 2;
-
-    // ---- bare muzzle (T-34-85 / T-44) ----
-    if (!style || style === 'none') {
-      tg.fillStyle = 'rgba(0,0,0,0.55)';
-      tg.fillRect(barrelLen - 2.5, -half, 2.5, bw);
-      tg.fillStyle = 'rgba(255,255,255,0.10)';
-      tg.fillRect(barrelLen - 4.5, -half, 2, 1.2);
-      return;
-    }
-
-    // ---- single-baffle (Panzer IV) ----
-    if (style === 'single') {
-      const len = Math.max(8, barrelLen * 0.14);
-      const x = barrelLen - len;
-      tg.fillStyle = '#0d0f11';
-      roundRect(tg, x, -half * 1.55, len, bw * 1.55, 1.5);
-      tg.fill();
-      tg.fillStyle = 'rgba(255,255,255,0.12)';
-      tg.fillRect(x, -half * 1.55, len, 1.3);
-      tg.fillStyle = 'rgba(0,0,0,0.7)';
-      tg.fillRect(x + len * 0.26, -half * 1.55, len * 0.24, half * 0.80);
-      tg.fillRect(x + len * 0.26,  half * 0.75, len * 0.24, half * 0.80);
-      tg.fillStyle = '#050607';
-      tg.fillRect(barrelLen - 2.5, -half, 2.5, bw);
-      return;
-    }
-
-    // ---- double-baffle (Panther / Tiger) ----
-    if (style === 'double') {
-      const len = Math.max(11, barrelLen * 0.17);
-      const x0  = barrelLen - len;
-      const seg = len * 0.38;
-      const gap = len * 0.24;
-      for (let i = 0; i < 2; i++) {
-        const x = x0 + i * (seg + gap);
-        tg.fillStyle = '#0d0f11';
-        roundRect(tg, x, -half * 1.6, seg, bw * 1.6, 1.5);
-        tg.fill();
-        tg.fillStyle = 'rgba(255,255,255,0.13)';
-        tg.fillRect(x, -half * 1.6, seg, 1.3);
-        tg.fillStyle = 'rgba(0,0,0,0.7)';
-        tg.fillRect(x + seg * 0.30, -half * 1.6, seg * 0.22, half * 0.85);
-        tg.fillRect(x + seg * 0.30,  half * 0.75, seg * 0.22, half * 0.85);
+  // Track run seen from above: rounded ends, links with worn highlights.
+  function drawTrack(g, px, x0, x1, y, w, trk) {
+    g.fillStyle = PAINT.track;
+    roundRect(g, x1, y - w / 2, x0 - x1, w, w * 0.32);
+    g.fill();
+    g.save();
+    g.clip();
+    for (let x = x1; x < x0; x += trk.pitch) {
+      g.fillStyle = 'rgba(0,0,0,0.45)';
+      g.fillRect(x, y - w / 2, px * 0.9, w);
+      g.fillStyle = 'rgba(175,165,145,0.20)';
+      g.fillRect(x + trk.pitch * 0.25, y - w / 2 + px, trk.pitch * 0.4, w - px * 2);
+      if (trk.horns && ((x - x1) / trk.pitch | 0) % 2 === 0) {
+        g.fillStyle = 'rgba(200,190,170,0.28)';
+        g.fillRect(x + trk.pitch * 0.2, y - w * 0.1, trk.pitch * 0.5, w * 0.2);
       }
-      tg.fillStyle = '#050607';
-      tg.fillRect(barrelLen - 2.5, -half, 2.5, bw);
-      return;
     }
-
-    // ---- IS-2 twin-slot brake ----
-    if (style === 'is2') {
-      const len = Math.max(13, barrelLen * 0.16);
-      const x = barrelLen - len;
-      tg.fillStyle = '#0d0f11';
-      roundRect(tg, x, -half * 1.7, len, bw * 1.7, 2);
-      tg.fill();
-      tg.fillStyle = 'rgba(255,255,255,0.12)';
-      tg.fillRect(x, -half * 1.7, len, 1.4);
-      tg.fillStyle = 'rgba(0,0,0,0.82)';
-      tg.fillRect(x + len * 0.14, -half * 1.7, len * 0.24, half * 1.15);
-      tg.fillRect(x + len * 0.14,  half * 0.55, len * 0.24, half * 1.15);
-      tg.fillRect(x + len * 0.56, -half * 1.7, len * 0.24, half * 1.15);
-      tg.fillRect(x + len * 0.56,  half * 0.55, len * 0.24, half * 1.15);
-      tg.fillStyle = '#050607';
-      tg.fillRect(barrelLen - 2.5, -half, 2.5, bw);
-    }
+    g.restore();
+    // drive sprocket hub at the driven end
+    const sx = trk.drive === 'front' ? x0 - w * 0.4 : x1 + w * 0.4;
+    g.fillStyle = '#25221e';
+    g.beginPath(); g.arc(sx, y, w * 0.28, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(200,190,170,0.25)';
+    g.beginPath(); g.arc(sx, y, w * 0.12, 0, Math.PI * 2); g.fill();
   }
 
-    // ============================================================
-  // SPRITE FACTORY — build detailed tank sprites once
+  // Camouflage + weathering, painted only where the paint layer already has paint.
+  function camoAndWeather(P, art, rnd, x0, x1, yh) {
+    P.save();
+    P.globalCompositeOperation = 'source-atop';
+    const area = (x1 - x0) * yh * 2;
+    if (art.camo === 'german') {
+      // late-war three-tone: olive and red-brown blotches over Dunkelgelb
+      const n = Math.round(area * 1.2);
+      for (let i = 0; i < n; i++) {
+        P.fillStyle = i % 2 ? PAINT.olivgrun : PAINT.rotbraun;
+        const cx = x0 + rnd() * (x1 - x0), cy = (rnd() * 2 - 1) * yh;
+        const r = 0.22 + rnd() * 0.38, k = 7, pts = [];
+        for (let j = 0; j < k; j++) {
+          const a = (j / k) * Math.PI * 2, rr = r * (0.55 + rnd() * 0.7);
+          pts.push([cx + Math.cos(a) * rr * 1.5, cy + Math.sin(a) * rr]);
+        }
+        P.beginPath();
+        P.moveTo((pts[0][0] + pts[k - 1][0]) / 2, (pts[0][1] + pts[k - 1][1]) / 2);
+        for (let j = 0; j < k; j++) {
+          const p = pts[j], q = pts[(j + 1) % k];
+          P.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
+        }
+        P.fill();
+      }
+    } else {
+      // single-colour 4BO, sun-faded in patches
+      for (let i = 0; i < area * 3; i++) {
+        P.fillStyle = `rgba(${rnd() < 0.5 ? '120,128,90' : '40,46,26'},0.12)`;
+        P.beginPath();
+        P.ellipse(x0 + rnd() * (x1 - x0), (rnd() * 2 - 1) * yh, 0.2 + rnd() * 0.5, 0.15 + rnd() * 0.3, rnd() * 3, 0, Math.PI * 2);
+        P.fill();
+      }
+    }
+    // dust, chipped paint, grime
+    for (let i = 0; i < area * 160; i++) {
+      const v = rnd();
+      P.fillStyle = v < 0.45 ? 'rgba(160,140,100,0.16)' : v < 0.85 ? 'rgba(20,16,10,0.14)' : 'rgba(225,215,190,0.12)';
+      const s = 0.015 + rnd() * 0.04;
+      P.fillRect(x0 + rnd() * (x1 - x0), (rnd() * 2 - 1) * yh, s, s);
+    }
+    // overall light falls from the vehicle's left
+    const lg = P.createLinearGradient(0, -yh, 0, yh);
+    lg.addColorStop(0, 'rgba(255,245,220,0.10)');
+    lg.addColorStop(1, 'rgba(0,0,0,0.16)');
+    P.fillStyle = lg;
+    P.fillRect(x0, -yh, x1 - x0, yh * 2);
+    P.restore();
+  }
+
+  // Canvas pair in metre space: main + paint layer, origin at the ring centre.
+  function artCanvas(lenRear, lenFront, halfW, k, padPx) {
+    const w = (lenRear + lenFront) * k + padPx * 2, h = halfW * 2 * k + padPx * 2;
+    const cv = makeCanvas(w * SPRITE_SS, h * SPRITE_SS);
+    const pv = makeCanvas(w * SPRITE_SS, h * SPRITE_SS);
+    const ox = (lenRear * k + padPx) * SPRITE_SS, oy = cv.height / 2, s = k * SPRITE_SS;
+    const g = cv.getContext('2d'), P = pv.getContext('2d');
+    g.setTransform(s, 0, 0, s, ox, oy);
+    P.setTransform(s, 0, 0, s, ox, oy);
+    return { cv, pv, g, P, ox: ox / SPRITE_SS, w, h };
+  }
+  function stampPaint(a) {
+    a.g.save();
+    a.g.setTransform(1, 0, 0, 1, 0, 0);
+    a.g.drawImage(a.pv, 0, 0);
+    a.g.restore();
+  }
+
+  // ============================================================
+  // SPRITE FACTORY — bake each vehicle once
   // ============================================================
   function buildTankSprites() {
-    for (const type of TANK_TYPES) {
-      const sil = TANK_SILHOUETTES[type.id];
-      const hl = type.size.l, hw = type.size.w;
-      const tw = Math.max(8, hw * 0.26);
-      const padX = 10, padY = 8;
-      const cw = hl + padX * 2;
-      // Tracks are tucked under the hull now, so the sprite's vertical
-      // extent is set by the 3.5px fender overhang on each side, not
-      // by the track band.
-      const ch = hw + 7 + padY * 2;
-
-      const cv = makeCanvas(cw, ch);
-      const g = cv.getContext('2d');
-      g.translate(cw / 2, ch / 2);
-
-      const halfL = hl / 2, halfW = hw / 2;
-      // Track centreline is INSIDE the hull edge. Track band now spans
-      //   inner  = halfW - tw * 0.68
-      //   outer  = halfW + tw * 0.32
-      // so only ~30% of the track pokes past the hull, and the fender
-      // drawn further down covers the exposed sliver.
-      const trackY = halfW - tw * 0.18;
-
-      // ---------------- TRACKS ---------------- (unchanged)
-      for (const s of [-1, 1]) {
-        const y = trackY * s;
-
-        g.fillStyle = '#0a0b0c';
-        roundRect(g, -halfL - 2, y - tw / 2, hl + 4, tw, tw * 0.4);
-        g.fill();
-
-        g.fillStyle = '#1d2023';
-        for (let x = -halfL - 1; x < halfL + 1; x += 6) {
-          g.fillRect(x, y - tw / 2 + 1, 3.5, tw - 2);
-        }
-
-        g.fillStyle = 'rgba(255,255,255,0.08)';
-        g.fillRect(-halfL - 2, y - tw / 2, hl + 4, 1.2);
-
-        const n = Math.max(4, Math.round(hl / 13));
-        for (let i = 0; i < n; i++) {
-          const wx = -halfL + 5 + (i / (n - 1)) * (hl - 10);
-          g.fillStyle = '#15181a';
-          g.beginPath(); g.arc(wx, y, tw * 0.44, 0, Math.PI * 2); g.fill();
-          g.fillStyle = '#2c3135';
-          g.beginPath(); g.arc(wx, y, tw * 0.26, 0, Math.PI * 2); g.fill();
-          g.fillStyle = 'rgba(255,255,255,0.12)';
-          g.beginPath(); g.arc(wx - tw * 0.09, y - tw * 0.09, tw * 0.10, 0, Math.PI * 2); g.fill();
-        }
-      }
+    TANK_TYPES.forEach((type, idx) => {
+      const art = TANK_ART[type.id];
+      const rnd = seededRng(1000 + idx);
+      const k = type.size.l / art.len;          // px per metre
+      const px = 1 / k;
+      const base = art.camo === 'german' ? PAINT.dunkelgelb : PAINT.soviet4bo;
+      const F = art.F, R = art.F - art.len, yh = art.wid / 2;
 
       // ---------------- HULL ----------------
-      // Distinct silhouette per vehicle (box / tapered / sloped / pike nose)
-      const hullPath = polyPath(sil.hull, halfL, halfW);
+      // Canvas is centred on the turret ring (the tank's pivot), so it is
+      // symmetric front/back around the larger of the two overhangs.
+      const reach = Math.max(F, -R) + 0.25;
+      const H = artCanvas(reach, reach, yh + 0.05, k, 3);
+      const { g, P } = H;
+      const hull = art.hull;
+      const trk = art.trk;
 
-      const hullGrad = g.createLinearGradient(0, -halfW, 0, halfW);
-      hullGrad.addColorStop(0, shade(type.color, 1.45));
-      hullGrad.addColorStop(0.35, shade(type.color, 1.05));
-      hullGrad.addColorStop(0.75, shade(type.color, 0.75));
-      hullGrad.addColorStop(1, shade(type.color, 0.5));
+      for (const s of [-1, 1]) drawTrack(g, px, F + 0.12, R - 0.05, trk.y * s, trk.w, trk);
 
-      g.fillStyle = hullGrad;
-      g.fill(hullPath);
-      g.strokeStyle = shade(type.accent, 0.55);
-      g.lineWidth = 1.5;
-      g.stroke(hullPath);
-
-      // camo blobs, clipped to whatever the hull shape is
-      g.save();
-      g.clip(hullPath);
-      for (let i = 0; i < 9; i++) {
-        const bx = (Math.random() - 0.5) * hl;
-        const by = (Math.random() - 0.5) * hw;
-        const br = 5 + Math.random() * 13;
-        g.fillStyle = i % 3 === 0
-          ? `rgba(255,255,255,0.07)`
-          : `rgba(0,0,0,0.16)`;
-        g.beginPath();
-        g.ellipse(bx, by, br, br * 0.65, Math.random() * Math.PI, 0, Math.PI * 2);
-        g.fill();
+      P.fillStyle = base;
+      polyM(P, sym(hull.deck)); P.fill();
+      if (hull.fender) {
+        const [fx0, fx1, fyi, fyo] = hull.fender;
+        for (const s of [-1, 1]) P.fillRect(fx1, Math.min(fyi * s, fyo * s), fx0 - fx1, fyo - fyi);
       }
-      g.restore();
-
-      // Everything below is clipped to the hull outline so nothing
-      // pokes over a tapered nose / pike front.
-      g.save();
-      g.clip(hullPath);
-
-      // front glacis sheen (follows the hull front, whatever its shape)
-      const gl = g.createLinearGradient(halfL * 0.40, 0, halfL, 0);
-      gl.addColorStop(0, 'rgba(255,255,255,0)');
-      gl.addColorStop(1, 'rgba(255,255,255,0.14)');
-      g.fillStyle = gl;
-      g.fillRect(halfL * 0.40, -halfW, halfL * 0.60, halfW * 2);
-
-      // rear engine-deck grilles
-      g.fillStyle = 'rgba(0,0,0,0.42)';
-      for (let i = 0; i < 4; i++) {
-        g.fillRect(-halfL + 4, -halfW + 5 + i * ((hw - 10) / 4), 11, 3);
+      if (hull.skirt) {
+        const [sx0, sx1, syi, syo] = hull.skirt;
+        for (const s of [-1, 1]) P.fillRect(sx1, Math.min(syi * s, syo * s), sx0 - sx1, syo - syi);
       }
-      g.fillStyle = 'rgba(255,255,255,0.05)';
-      for (let i = 0; i < 4; i++) {
-        g.fillRect(-halfL + 4, -halfW + 5 + i * ((hw - 10) / 4) - 1, 11, 1);
+      art.paint(P, px);
+      camoAndWeather(P, art, rnd, R, F, yh);
+      stampPaint(H);
+
+      // outline for read against terrain
+      g.lineWidth = px;
+      g.strokeStyle = 'rgba(15,12,8,0.7)';
+      polyM(g, sym(hull.deck)); g.stroke();
+      if (hull.fender) {
+        const [fx0, fx1, fyi, fyo] = hull.fender;
+        for (const s of [-1, 1]) {
+          g.fillStyle = 'rgba(0,0,0,0.25)';
+          g.fillRect(fx1, s > 0 ? fyo - px : -fyo, fx0 - fx1, px);   // fender lip shadow
+        }
       }
-
-      // driver hatch
-      g.fillStyle = 'rgba(0,0,0,0.30)';
-      roundRect(g, halfL * 0.42, -halfW * 0.72, 9, 8, 2);
-      g.fill();
-      g.strokeStyle = 'rgba(255,255,255,0.13)';
-      g.lineWidth = 1;
-      g.stroke();
-
-      // tow hooks
-      g.fillStyle = '#20242a';
-      g.fillRect(halfL - 4, -halfW + 3, 5, 4);
-      g.fillRect(halfL - 4, halfW - 7, 5, 4);
-
-      g.restore();
-
-      // fenders over tracks — length follows the hull's straight sides
-      const fFront = halfL * (sil.fender ? sil.fender.front : 0.85);
-      const fRear  = halfL * (sil.fender ? sil.fender.rear  : -1.00);
-      g.fillStyle = shade(type.color, 0.62);
-      g.fillRect(fRear, -halfW - 3.5, fFront - fRear, 3.5);
-      g.fillRect(fRear,  halfW,       fFront - fRear, 3.5);
-      g.fillStyle = 'rgba(255,255,255,0.09)';
-      g.fillRect(fRear, -halfW - 3.5, fFront - fRear, 1);
-
-      // rivets — dashed round-cap stroke along an inset copy of the hull
-      g.save();
-      g.setLineDash([0.1, 12]);
-      g.lineCap = 'round';
-      g.lineWidth = 2.4;
-      g.strokeStyle = 'rgba(255,255,255,0.16)';
-      g.stroke(polyPath(sil.hull, halfL * 0.93, halfW * 0.90));
-      g.restore();
+      if (hull.skirt) {
+        const [sx0, sx1, syi, syo, plates] = hull.skirt;
+        const step = (sx0 - sx1) / plates;
+        for (const s of [-1, 1]) {
+          g.fillStyle = 'rgba(0,0,0,0.30)';
+          g.fillRect(sx1, Math.min(syi * s, syo * s), sx0 - sx1, px * 0.6);
+          for (let i = 1; i < plates; i++) seam(g, px, sx1 + i * step, syi * s, sx1 + i * step, syo * s);
+        }
+      }
+      art.detail(g, px);
 
       // ---------------- TURRET ----------------
-      const tc = sil.turret;
-      const tr = type.turretR;
-      const barrelLen = type.barrel;
-      const tox = tr + 8;
-      const tcw = tox + barrelLen + 14;
-      const tch = tr * 2 + 16;
-      const tcv = makeCanvas(tcw, tch);
-      const tg = tcv.getContext('2d');
-      tg.translate(tox, tch / 2);
+      const T = art.turret;
+      const barrelM = type.barrel / k;
+      const tRear = Math.max(...T.body.map(p => -p[0]), ...(T.bin || []).map(p => -p[0]), ...(T.skirt || []).map(p => -p[0])) + 0.15;
+      const tHalf = Math.max(...T.body.map(p => p[1]), ...(T.skirt || []).map(p => p[1])) + 0.12;
+      const TC = artCanvas(tRear, barrelM + 0.1, tHalf, k, 3);
+      const tg = TC.g, tP = TC.P;
 
-      const bw = tc.barrelW || 6.4;
-      const halfBw = bw / 2;
+      // barrel, mantlet, body, bin and skirts all take the vehicle's paint
+      const br0 = T.barrel.r0 * BARREL_EXAG, br1 = T.barrel.r1 * BARREL_EXAG;
+      const brakeLen = T.brake ? T.brake.len : 0;
+      tP.fillStyle = base;
+      polyM(tP, [[T.barrel.x0, -br0], [barrelM - brakeLen, -br1], [barrelM - brakeLen, br1], [T.barrel.x0, br0]]);
+      tP.fill();
+      if (T.bin) { polyM(tP, sym(T.bin)); tP.fill(); }
+      polyM(tP, sym(T.body)); tP.fill();
+      polyM(tP, sym(T.mantlet)); tP.fill();
+      if (T.skirt) {
+        tP.lineWidth = 0.11;
+        tP.strokeStyle = base;
+        tP.beginPath();
+        const sk = sym(T.skirt);
+        tP.moveTo(sk[0][0], sk[0][1]);
+        for (let i = 1; i < sk.length; i++) tP.lineTo(sk[i][0], sk[i][1]);
+        tP.stroke();
+      }
+      camoAndWeather(tP, art, rnd, -tRear, barrelM, tHalf);
+      if (T.cast) {   // rough cast-steel texture
+        tP.save();
+        tP.globalCompositeOperation = 'source-atop';
+        for (let i = 0; i < 260; i++) {
+          tP.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.10)' : 'rgba(255,245,215,0.07)';
+          tP.beginPath();
+          tP.arc(-tRear + rnd() * (tRear + 1.2), (rnd() * 2 - 1) * tHalf, 0.02 + rnd() * 0.05, 0, Math.PI * 2);
+          tP.fill();
+        }
+        tP.restore();
+      }
+      stampPaint(TC);
 
-      // barrel
-      const barrelGrad = tg.createLinearGradient(0, -halfBw, 0, halfBw);
-      barrelGrad.addColorStop(0, shade(type.gunColor, 1.6));
-      barrelGrad.addColorStop(0.5, type.gunColor);
-      barrelGrad.addColorStop(1, shade(type.gunColor, 0.55));
-      tg.fillStyle = barrelGrad;
-      tg.fillRect(tr * 0.35, -halfBw, barrelLen - tr * 0.35, bw);
-
-      // barrel highlight
-      tg.fillStyle = 'rgba(255,255,255,0.14)';
-      tg.fillRect(tr * 0.35, -halfBw, barrelLen - tr * 0.35, bw * 0.22);
-
-      // muzzle device (per-vehicle)
-      drawMuzzleBrake(tg, barrelLen, bw, tc.muzzle);
-
-      // mantlet (per-vehicle size)
-      const mt = tc.mantlet || { w: 11, h: 12.4 };
-      tg.fillStyle = shade(type.color, 0.85);
-      roundRect(tg, tr * 0.32, -mt.h / 2, mt.w, mt.h, 2.5);
+      // barrel shading + muzzle brake
+      const bs = tg.createLinearGradient(0, -br0, 0, br0);
+      bs.addColorStop(0, 'rgba(255,245,215,0.30)');
+      bs.addColorStop(0.45, 'rgba(255,245,215,0)');
+      bs.addColorStop(1, 'rgba(0,0,0,0.45)');
+      tg.fillStyle = bs;
+      polyM(tg, [[T.barrel.x0, -br0], [barrelM - brakeLen, -br1], [barrelM - brakeLen, br1], [T.barrel.x0, br0]]);
       tg.fill();
-      tg.strokeStyle = shade(type.accent, 0.6);
-      tg.lineWidth = 1.2;
-      tg.stroke();
-
-      // turret body — unique polygon per vehicle
-      const turretPath = polyPath(tc.pts, tr, tr);
-
-      const tGrad = tg.createRadialGradient(-tr * 0.35, -tr * 0.35, tr * 0.15, 0, 0, tr * 1.35);
-      tGrad.addColorStop(0, shade(type.color, 1.5));
-      tGrad.addColorStop(0.55, shade(type.color, 1.0));
-      tGrad.addColorStop(1, shade(type.color, 0.6));
-
-      tg.fillStyle = tGrad;
-      tg.fill(turretPath);
-      tg.strokeStyle = shade(type.accent, 0.6);
-      tg.lineWidth = 1.6;
-      tg.stroke(turretPath);
-
-      // turret camo
-      tg.save();
-      tg.clip(turretPath);
-      for (let i = 0; i < 7; i++) {
-        const bx = (Math.random() - 0.5) * tr * 1.7;
-        const by = (Math.random() - 0.5) * tr * 1.7;
-        const br = 3 + Math.random() * tr * 0.65;
-        tg.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.16)';
-        tg.beginPath();
-        tg.ellipse(bx, by, br, br * 0.65, Math.random() * Math.PI, 0, Math.PI * 2);
-        tg.fill();
-      }
-      tg.restore();
-
-      // roof vents / domes (drawn first, sit under the hatches)
-      if (tc.vents) {
-        for (const v of tc.vents) {
-          tg.fillStyle = 'rgba(0,0,0,0.28)';
-          tg.beginPath();
-          tg.arc(v.x * tr, v.y * tr, v.r * tr, 0, Math.PI * 2);
-          tg.fill();
-          tg.strokeStyle = 'rgba(255,255,255,0.10)';
-          tg.lineWidth = 0.9;
-          tg.stroke();
+      if (T.brake) {
+        const bl = T.brake.len, brr = T.brake.r * BARREL_EXAG * 0.8, x0 = barrelM - bl;
+        cylinder(tg, x0, barrelM, 0, brr, brr, '#3a3a33');
+        tg.fillStyle = 'rgba(0,0,0,0.75)';   // baffle ports
+        const seg = bl / (T.brake.baffles * 2 + 1);
+        for (let i = 0; i < T.brake.baffles; i++) {
+          tg.fillRect(x0 + seg * (1 + i * 2), -brr, seg, brr * 0.55);
+          tg.fillRect(x0 + seg * (1 + i * 2), brr * 0.45, seg, brr * 0.55);
         }
+      } else {
+        tg.fillStyle = 'rgba(0,0,0,0.6)';
+        tg.fillRect(barrelM - 0.05, -br1, 0.05, br1 * 2);
       }
 
-      // roof hatches
-      if (tc.hatches) {
-        for (const h of tc.hatches) {
-          tg.fillStyle = 'rgba(0,0,0,0.32)';
-          tg.beginPath();
-          tg.arc(h.x * tr, h.y * tr, h.r * tr, 0, Math.PI * 2);
-          tg.fill();
-          tg.strokeStyle = 'rgba(255,255,255,0.13)';
-          tg.lineWidth = 1;
-          tg.stroke();
-        }
-      }
-
-      // commander's cupola (Panzer IV / Panther / Tiger / T-44 / IS-2)
-      if (tc.cupola) {
-        const c = tc.cupola;
-        const cx = c.x * tr, cy = c.y * tr, cr = c.r * tr;
-
-        tg.fillStyle = shade(type.color, 1.22);
-        tg.beginPath(); tg.arc(cx, cy, cr, 0, Math.PI * 2); tg.fill();
+      // turret outlines + mantlet relief
+      tg.lineWidth = px;
+      tg.strokeStyle = 'rgba(15,12,8,0.75)';
+      polyM(tg, sym(T.body)); tg.stroke();
+      if (T.bin) { polyM(tg, sym(T.bin)); tg.stroke(); }
+      const mg = tg.createLinearGradient(0, -0.7, 0, 0.7);
+      mg.addColorStop(0, 'rgba(255,245,215,0.18)');
+      mg.addColorStop(1, 'rgba(0,0,0,0.30)');
+      tg.fillStyle = mg;
+      polyM(tg, sym(T.mantlet)); tg.fill(); tg.stroke();
+      if (T.skirt) {
+        const sk = sym(T.skirt);
+        tg.lineWidth = 0.11 + px * 0.8;   // dark rim around the painted skirt band
         tg.strokeStyle = 'rgba(0,0,0,0.45)';
-        tg.lineWidth = 1.3;
+        tg.globalCompositeOperation = 'destination-over';
+        tg.beginPath();
+        tg.moveTo(sk[0][0], sk[0][1]);
+        for (let i = 1; i < sk.length; i++) tg.lineTo(sk[i][0], sk[i][1]);
         tg.stroke();
-
-        // vision blocks around the rim
-        tg.fillStyle = 'rgba(120,190,220,0.38)';
-        for (let i = 0; i < 5; i++) {
-          const a = -1.1 + i * 0.55;
-          tg.beginPath();
-          tg.arc(cx + Math.cos(a) * cr * 0.70,
-                 cy + Math.sin(a) * cr * 0.70, 1.5, 0, Math.PI * 2);
-          tg.fill();
-        }
-
-        // hatch lid
-        tg.fillStyle = 'rgba(0,0,0,0.40)';
-        tg.beginPath(); tg.arc(cx, cy, cr * 0.46, 0, Math.PI * 2); tg.fill();
+        tg.globalCompositeOperation = 'source-over';
       }
-
-      // antenna
-      tg.strokeStyle = 'rgba(30,30,30,0.9)';
-      tg.lineWidth = 1.3;
-      tg.beginPath();
-      tg.moveTo(-tr * 0.72, -tr * 0.55);
-      tg.lineTo(-tr * 1.15, -tr * 1.02);
-      tg.stroke();
+      // body shading: domed light from front-left
+      tg.save();
+      polyM(tg, sym(T.body)); tg.clip();
+      const tr = Math.max(tRear, tHalf);
+      const rg = tg.createRadialGradient(0.3, -0.4, 0.1, 0, 0, tr);
+      rg.addColorStop(0, 'rgba(255,245,215,0.12)');
+      rg.addColorStop(0.7, 'rgba(0,0,0,0)');
+      rg.addColorStop(1, 'rgba(0,0,0,0.28)');
+      tg.fillStyle = rg;
+      tg.fillRect(-tr, -tr, tr * 2, tr * 2);
+      tg.restore();
+      T.detail(tg, px);
+      // whip antenna base + short bent whip
+      tg.fillStyle = '#1d1b18';
+      tg.beginPath(); tg.arc(-tRear + 0.45, tHalf - 0.35, 0.06, 0, Math.PI * 2); tg.fill();
+      tg.strokeStyle = 'rgba(25,23,20,0.8)';
+      tg.lineWidth = px * 0.7;
+      tg.beginPath(); tg.moveTo(-tRear + 0.45, tHalf - 0.35); tg.lineTo(-tRear - 0.05, tHalf - 0.2); tg.stroke();
 
       // ---------------- CACHE ----------------
       spriteCache[type.id] = {
-        hull: cv,
-        hullFlash: makeFlashVersion(cv),
-        hullWreck: makeDarkVersion(cv, 0.72),
-        turret: tcv,
-        turretFlash: makeFlashVersion(tcv),
-        turretOX: tox,
-        hullW: cw,
-        hullH: ch,
+        hull: H.cv,
+        hullFlash: makeFlashVersion(H.cv),
+        hullWreck: makeDarkVersion(H.cv, 0.72),
+        hullShadow: makeDarkVersion(H.cv, 1),
+        turret: TC.cv,
+        turretFlash: makeFlashVersion(TC.cv),
+        turretShadow: makeDarkVersion(TC.cv, 1),
+        turretOX: TC.ox,
+        hullW: H.w, hullH: H.h,
+        turretW: TC.w, turretH: TC.h,
       };
-    }
+    });
+  }
+
+  // Top-down icon of a tank (pointing right), built from the baked sprites. `k` = scale.
+  const iconCache = {};
+  function tankIconURL(type, k) {
+    k = k || 1;
+    const key = type.id + '@' + k;
+    if (iconCache[key]) return iconCache[key];
+    const sp = spriteCache[type.id];
+    const left = Math.max(sp.hullW / 2, sp.turretOX);
+    const c = makeCanvas((left + Math.max(sp.hullW / 2, sp.turretW - sp.turretOX)) * k, Math.max(sp.hullH, sp.turretH) * k);
+    const g = c.getContext('2d');
+    g.scale(k, k);
+    g.translate(left, c.height / 2 / k);
+    g.drawImage(sp.hull, -sp.hullW / 2, -sp.hullH / 2, sp.hullW, sp.hullH);
+    g.drawImage(sp.turret, -sp.turretOX, -sp.turretH / 2, sp.turretW, sp.turretH);
+    return (iconCache[key] = c.toDataURL());
   }
 
   // ============================================================
@@ -1022,11 +949,14 @@
     grad.addColorStop(1, 'rgba(255,60,0,0)');
     g.fillStyle = grad;
     g.fillRect(0, 0, s, s);
+    buildVignette();
+  }
 
-    // vignette (screen space)
+  // Screen-space vignette; rebuilt when the window changes shape.
+  function buildVignette() {
     vignetteLayer = makeCanvas(W, H);
-    g = vignetteLayer.getContext('2d');
-    grad = g.createRadialGradient(W / 2, H / 2, H * 0.34, W / 2, H / 2, H * 1.02);
+    const g = vignetteLayer.getContext('2d');
+    const grad = g.createRadialGradient(W / 2, H / 2, H * 0.34, W / 2, H / 2, Math.max(W, H) * 0.62);
     grad.addColorStop(0, 'rgba(0,0,0,0)');
     grad.addColorStop(0.7, 'rgba(0,0,0,0.28)');
     grad.addColorStop(1, 'rgba(0,0,0,0.68)');
@@ -1051,17 +981,17 @@
 
     // ---- base gradient ----
     const baseGrad = g.createLinearGradient(0, 0, MAP_W, MAP_H);
-    baseGrad.addColorStop(0, '#242b19');
-    baseGrad.addColorStop(0.45, '#2c3321');
-    baseGrad.addColorStop(1, '#1e2417');
+    baseGrad.addColorStop(0, '#4a4b33');
+    baseGrad.addColorStop(0.45, '#52533a');
+    baseGrad.addColorStop(1, '#45472f');
     g.fillStyle = baseGrad;
     g.fillRect(0, 0, MAP_W, MAP_H);
 
-    // ---- large soft mottling ----
+    // ---- large soft mottling: steppe grass, dry patches, bare earth ----
     const palette = [
-      'rgba(60,74,40,0.55)', 'rgba(44,54,32,0.60)', 'rgba(74,68,44,0.42)',
-      'rgba(36,44,30,0.55)', 'rgba(84,78,50,0.30)', 'rgba(30,38,26,0.55)',
-      'rgba(52,60,38,0.45)'
+      'rgba(78,88,52,0.50)', 'rgba(62,70,42,0.55)', 'rgba(104,94,64,0.40)',
+      'rgba(56,60,40,0.50)', 'rgba(120,108,76,0.28)', 'rgba(70,64,44,0.45)',
+      'rgba(90,96,60,0.40)'
     ];
     for (let i = 0; i < 480; i++) {
       const x = Math.random() * MAP_W;
@@ -1075,6 +1005,37 @@
       g.beginPath();
       g.arc(x, y, r, 0, Math.PI * 2);
       g.fill();
+    }
+
+    // ---- ploughed fields: rotated plots with furrow lines ----
+    for (let i = 0; i < 26; i++) {
+      const fx = Math.random() * MAP_W, fy = Math.random() * MAP_H;
+      const fw = 220 + Math.random() * 360, fh = 160 + Math.random() * 260;
+      const dry = Math.random() < 0.5;
+      g.save();
+      g.translate(fx, fy);
+      g.rotate((Math.random() - 0.5) * 0.8);
+      g.fillStyle = dry ? 'rgba(112,96,62,0.30)' : 'rgba(84,92,50,0.30)';
+      g.fillRect(-fw / 2, -fh / 2, fw, fh);
+      g.strokeStyle = dry ? 'rgba(60,48,30,0.22)' : 'rgba(44,52,28,0.22)';
+      g.lineWidth = 2;
+      for (let y = -fh / 2 + 4; y < fh / 2; y += 7) {
+        g.beginPath(); g.moveTo(-fw / 2, y); g.lineTo(fw / 2, y); g.stroke();
+      }
+      g.restore();
+    }
+
+    // ---- old shell craters ----
+    for (let i = 0; i < 70; i++) {
+      const x = Math.random() * MAP_W, y = Math.random() * MAP_H;
+      const r = 8 + Math.random() * 18;
+      const cg = g.createRadialGradient(x, y, 0, x, y, r * 1.6);
+      cg.addColorStop(0, 'rgba(34,28,18,0.55)');
+      cg.addColorStop(0.55, 'rgba(58,48,32,0.35)');
+      cg.addColorStop(0.7, 'rgba(130,116,84,0.22)'); // thrown-up lip
+      cg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = cg;
+      g.beginPath(); g.arc(x, y, r * 1.6, 0, Math.PI * 2); g.fill();
     }
 
     // ---- dirt roads between towns ----
@@ -1135,8 +1096,8 @@
       const y = Math.random() * MAP_H;
       const len = 3 + Math.random() * 6;
       const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.1;
-      const green = 60 + Math.random() * 60;
-      g.strokeStyle = `rgba(${Math.round(green * 0.55)},${Math.round(green)},${Math.round(green * 0.35)},${0.10 + Math.random() * 0.18})`;
+      const green = 80 + Math.random() * 60;
+      g.strokeStyle = `rgba(${Math.round(green * 0.78)},${Math.round(green)},${Math.round(green * 0.48)},${0.10 + Math.random() * 0.18})`;
       g.beginPath();
       g.moveTo(x, y);
       g.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
@@ -1299,6 +1260,29 @@
     return towns;
   }
 
+  // True when no obstacle is within `pad` px of (x, y).
+  function spotClear(x, y, pad) {
+    for (const o of obstacles) {
+      if (o.type === 'building') {
+        if (x > o.x - pad && x < o.x + o.w + pad && y > o.y - pad && y < o.y + o.h + pad) return false;
+      } else if (Math.hypot(x - o.x, y - o.y) < o.r + pad) return false;
+    }
+    return true;
+  }
+
+  // Nearest clear spot to (x, y), searching outward in rings.
+  function clearSpotNear(x, y, pad) {
+    for (let r = 0; r < 600; r += 40) {
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2;
+        const px = clamp(x + Math.cos(a) * r, 80, MAP_W - 80), py = clamp(y + Math.sin(a) * r, 80, MAP_H - 80);
+        if (spotClear(px, py, pad)) return { x: px, y: py };
+        if (r === 0) break;
+      }
+    }
+    return { x, y };
+  }
+
   // ============ TANK FACTORY ============
   function createTank(type, x, y, angle, isPlayer) {
     const t = typeof type === 'string' ? TANK_TYPES.find(t => t.id === type) : type;
@@ -1329,8 +1313,9 @@
         commander: { alive: true, hp: 100 },
       },
       engineRunning: true, engineDamage: 0, trackDamage: 0,
-      gunJammed: false, gunBroken: false,
-      turretTraverseSpeed: 2.8, onFire: false, fireTimer: 0,
+      gunBroken: false,
+      onFire: false, fireTimer: 0, fireAge: 0, extCd: 0,
+      wreckT: 0, lastAttacker: null,
       ammoAP: 30, ammoHE: 12, maxAP: 30, maxHE: 12,
       currentAmmo: 'AP', reloading: false, reloadTimer: 0,
       reloadTime: t.gun.reload, alive: true, deathTimer: 0,
@@ -1338,8 +1323,8 @@
       markTimer: 0, hitFlash: 0, engineSmokeTimer: 0,
       decalCanvas, decalCtx, decalW, decalH,
       ai: {
-        state: 'idle', wanderTimer: 0, fireCooldown: 0,
-        detectionRange: 450, aggro: false, strafeAngle: 0,
+        wanderTimer: 0, fireCooldown: 0,
+        aggro: false,
         lastSeenX: 0, lastSeenY: 0, aimTime: 0
       },
     };
@@ -1349,118 +1334,7 @@
   // GEOMETRY HELPERS
   // ============================================================
 
-  function worldToLocal(wx, wy, cx, cy, angle) {
-    const ca = Math.cos(angle), sa = Math.sin(angle);
-    const dx = wx - cx, dy = wy - cy;
-    return { x: dx * ca + dy * sa, y: -dx * sa + dy * ca };
-  }
-  function localToWorld(lx, ly, cx, cy, angle) {
-    const ca = Math.cos(angle), sa = Math.sin(angle);
-    return { x: cx + lx * ca - ly * sa, y: cy + lx * sa + ly * ca };
-  }
-  function dirWorldToLocal(dx, dy, angle) {
-    const ca = Math.cos(angle), sa = Math.sin(angle);
-    return { x: dx * ca + dy * sa, y: -dx * sa + dy * ca };
-  }
-  function dirLocalToWorld(dx, dy, angle) {
-    const ca = Math.cos(angle), sa = Math.sin(angle);
-    return { x: dx * ca - dy * sa, y: dx * sa + dy * ca };
-  }
-
-  function rayOBB(px, py, dx, dy, cx, cy, angle, halfLen, halfWid, maxT) {
-    const p = worldToLocal(px, py, cx, cy, angle);
-    const d = dirWorldToLocal(dx, dy, angle);
-
-    let tmin = 0, tmax = maxT;
-    let hitAxis = -1, hitSign = 0;
-
-    if (Math.abs(d.x) < 1e-9) {
-      if (p.x < -halfLen || p.x > halfLen) return null;
-    } else {
-      let t1 = (-halfLen - p.x) / d.x;
-      let t2 = (halfLen - p.x) / d.x;
-      let sign = -1;
-      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; sign = 1; }
-      if (t1 > tmin) { tmin = t1; hitAxis = 0; hitSign = sign; }
-      if (t2 < tmax) tmax = t2;
-      if (tmin > tmax) return null;
-    }
-    if (Math.abs(d.y) < 1e-9) {
-      if (p.y < -halfWid || p.y > halfWid) return null;
-    } else {
-      let t1 = (-halfWid - p.y) / d.y;
-      let t2 = (halfWid - p.y) / d.y;
-      let sign = -1;
-      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; sign = 1; }
-      if (t1 > tmin) { tmin = t1; hitAxis = 1; hitSign = sign; }
-      if (t2 < tmax) tmax = t2;
-      if (tmin > tmax) return null;
-    }
-    if (hitAxis < 0) return null;
-
-    const hx = px + dx * tmin;
-    const hy = py + dy * tmin;
-    const hl = worldToLocal(hx, hy, cx, cy, angle);
-
-    let lnx = 0, lny = 0;
-    if (hitAxis === 0) lnx = hitSign;
-    else lny = hitSign;
-
-    const nw = dirLocalToWorld(lnx, lny, angle);
-
-    let zone;
-    if (hitAxis === 0) zone = (hitSign > 0) ? 'front' : 'rear';
-    else zone = 'side';
-
-    return {
-      t: tmin, x: hx, y: hy,
-      nx: nw.x, ny: nw.y,
-      zone, localX: hl.x, localY: hl.y,
-      faceAxis: hitAxis, faceSign: hitSign,
-    };
-  }
-
-  function rayCircle(px, py, dx, dy, cx, cy, r, maxT) {
-    const ox = px - cx, oy = py - cy;
-    const b = ox * dx + oy * dy;
-    const c = ox * ox + oy * oy - r * r;
-    const disc = b * b - c;
-    if (disc < 0) return null;
-    const sq = Math.sqrt(disc);
-    let t = -b - sq;
-    if (t < 0) t = -b + sq;
-    if (t < 0) return null;
-    if (maxT !== undefined && t > maxT) return null;
-    const hx = px + dx * t;
-    const hy = py + dy * t;
-    const nx = (hx - cx) / r, ny = (hy - cy) / r;
-    return { t, x: hx, y: hy, nx, ny };
-  }
-
-  function rayAABB(px, py, dx, dy, x, y, w, h, maxT) {
-    let tmin = 0, tmax = maxT;
-    if (Math.abs(dx) < 1e-9) {
-      if (px < x || px > x + w) return null;
-    } else {
-      let t1 = (x - px) / dx;
-      let t2 = (x + w - px) / dx;
-      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
-      if (t1 > tmin) tmin = t1;
-      if (t2 < tmax) tmax = t2;
-      if (tmin > tmax) return null;
-    }
-    if (Math.abs(dy) < 1e-9) {
-      if (py < y || py > y + h) return null;
-    } else {
-      let t1 = (y - py) / dy;
-      let t2 = (y + h - py) / dy;
-      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
-      if (t1 > tmin) tmin = t1;
-      if (t2 < tmax) tmax = t2;
-      if (tmin > tmax) return null;
-    }
-    return { t: tmin, x: px + dx * tmin, y: py + dy * tmin };
-  }
+  const { worldToLocal, localToWorld, dirWorldToLocal, dirLocalToWorld, rayOBB, rayCircle, rayAABB } = window.Geom;   // geom.js
 
   function getTankModules(tank) {
     const hl = tank.type.size.l / 2;
@@ -1527,7 +1401,6 @@
       crewDmg: ammo.crewDmg,
       life: tank.type.gun.range / speed,
       color: ammo.color,
-      owner: tank.isPlayer ? 'player' : 'enemy',
       trail: [],
       ricochetCount: 0,
       overPen: 0,
@@ -1536,7 +1409,7 @@
 
     shell.ownerTank = tank;
     bullets.push(shell);
-    if (isMpHost()) netFx({ k: 'shot', cal: tank.type.gun.caliber, id: tank.netId });
+    if (isMpHost()) netFx({ k: 'shot', cal: tank.type.gun.caliber, id: tank.netId, x: Math.round(tank.x), y: Math.round(tank.y) });
 
     tank.muzzleFlash = 8;
     tank.recoilOffset = 10;
@@ -1570,11 +1443,11 @@
     }
 
     if (tank.isPlayer) { shakeTimer = 12; shakeIntensity = 5; }
-    AudioSystem.playGunshot(tank.isPlayer, tank.type.gun.caliber);
+    AudioSystem.playGunshot(tank.isPlayer, tank.type.gun.caliber, tank.x, tank.y);
   }
 
   // ============ EXPLOSION FX ============
-  function createExplosion(x, y, radius, owner) {
+  function createExplosion(x, y, radius) {
     explosions.push({
       x, y,
       radius: radius * 0.25,
@@ -1629,9 +1502,13 @@
     }
 
     if (isMpHost()) netFx({ k: 'boom', x: Math.round(x), y: Math.round(y), r: radius });
-    AudioSystem.playExplosion(radius / 50);
-    shakeTimer = Math.max(shakeTimer, 12);
-    shakeIntensity = Math.max(shakeIntensity, radius * 0.10);
+    AudioSystem.playExplosion(radius / 50, x, y);
+    // Shake fades with distance from the local player (0 at 1000px).
+    const near = player ? Math.max(0, 1 - Math.hypot(x - player.x, y - player.y) / 1000) : 1;
+    if (near > 0.05) {
+      shakeTimer = Math.max(shakeTimer, 12);
+      shakeIntensity = Math.max(shakeIntensity, radius * 0.10 * near);
+    }
   }
 
   // ============================================================
@@ -1639,6 +1516,7 @@
   // ============================================================
 
   const DEG = Math.PI / 180;
+  const RICOCHET_ANGLE = 70 * DEG;
 
   function stampTankDecal(tank, lx, ly, penetrated) {
     const g = tank.decalCtx;
@@ -1674,22 +1552,12 @@
     }
   }
 
-  function handleSweptHit(b, hit, shooterSide) {
-    const tank = hit.tank;
-    if (b.ownerTank && b.ownerTank !== tank) tank.lastAttacker = b.ownerTank;
-
-    if (!b.hitTanks) b.hitTanks = new Set();
-    b.hitTanks.add(tank);
-
+  // Armor maths shared by real shells and the aim reticle's pen indicator.
+  // `s` needs caliber, ammo, pen, x0/y0 (firing point) and maxRange. A front or rear
+  // hit whose path then crosses the turret is moved onto the turret (mutates `hit`).
+  function shotVsArmor(s, tank, hit, udx, udy) {
     let zone = hit.zone;
-    let armorValue = 0;
-    if (zone === 'front') armorValue = tank.type.armor.front;
-    else if (zone === 'rear') armorValue = tank.type.armor.rear;
-    else armorValue = tank.type.armor.side;
-
-    const vlen = Math.hypot(b.vx, b.vy) || 1;
-    const udx = b.vx / vlen, udy = b.vy / vlen;
-
+    let armorValue = zone === 'front' ? tank.type.armor.front : zone === 'rear' ? tank.type.armor.rear : tank.type.armor.side;
     if (zone === 'front' || zone === 'rear') {
       const th = rayCircle(hit.x, hit.y, udx, udy, tank.x, tank.y, tank.type.turretR, 200);
       if (th && th.t > 0.5) {
@@ -1703,34 +1571,51 @@
     }
 
     const incidence = Math.acos(Math.max(-1, Math.min(1, -(udx * hit.nx + udy * hit.ny))));
-
-    const overmatch = b.caliber / Math.max(1, armorValue);
+    const overmatch = s.caliber / Math.max(1, armorValue);
     let normReduction = 0;
-    if (b.ammo === 'AP') {
+    if (s.ammo === 'AP') {
       if (overmatch >= 3) normReduction = 8 * DEG;
       else if (overmatch >= 2) normReduction = 4 * DEG;
     }
     const adjIncidence = Math.max(0, incidence - normReduction);
+    // Chance this hit glances off (0 below 70 degrees, or when the shell overmatches the plate).
+    const t = (adjIncidence - RICOCHET_ANGLE) / (90 * DEG - RICOCHET_ANGLE);
+    const ricochetChance = (t <= 0 || overmatch >= 3) ? 0 : Math.min(1, t * t);
 
-    const ricochetThreshold = 70 * DEG;
-    if (adjIncidence > ricochetThreshold) {
-      const noRicochet = (overmatch >= 3) || (b.caliber >= 3 * armorValue);
-      if (!noRicochet) {
-        const t = (adjIncidence - ricochetThreshold) / (90 * DEG - ricochetThreshold);
-        const chance = Math.min(1, t * t);
-        if (Math.random() < chance) {
-          handleRicochet(b, hit);
-          return;
-        }
-      }
+    const effectiveArmor = armorValue / Math.max(0.10, Math.cos(adjIncidence));
+    const traveled = Math.hypot(hit.x - s.x0, hit.y - s.y0);
+    const rangeFactor = Math.max(0.70, 1 - (traveled / s.maxRange) * 0.30);
+    return { zone, ricochetChance, effectiveArmor, effectivePen: s.pen * rangeFactor };
+  }
+
+  // Tell the shooter how the shot went and the victim where it came from (MP clients via fx).
+  const HIT_TEXT = {
+    pen: ['PENETRATION', '#ffb347'], nopen: ['NON-PENETRATION', '#cfd6da'],
+    rico: ['RICOCHET', '#ffd76a'], kill: ['TARGET DESTROYED', '#ff5a3c'],
+  };
+  function reportHit(b, tank, r) {
+    const o = b.ownerTank;
+    if (o && o === player) hitBanner(HIT_TEXT[r][0], HIT_TEXT[r][1], r === 'kill');
+    if (o && tank === player) damageFrom(o.x, o.y);
+    if (isMpHost() && o) netFx({ k: 'hit', o: o.netId, v: tank.netId, r, ax: Math.round(o.x), ay: Math.round(o.y) });
+  }
+
+  function handleSweptHit(b, hit) {
+    const tank = hit.tank;
+    if (b.ownerTank && b.ownerTank !== tank) tank.lastAttacker = b.ownerTank;
+
+    if (!b.hitTanks) b.hitTanks = new Set();
+    b.hitTanks.add(tank);
+
+    const vlen = Math.hypot(b.vx, b.vy) || 1;
+    const udx = b.vx / vlen, udy = b.vy / vlen;
+    const { ricochetChance, effectiveArmor, effectivePen } = shotVsArmor(b, tank, hit, udx, udy);
+
+    if (Math.random() < ricochetChance) {
+      reportHit(b, tank, 'rico');
+      handleRicochet(b, hit);
+      return;
     }
-
-    const cosInc = Math.max(0.10, Math.cos(adjIncidence));
-    const effectiveArmor = armorValue / cosInc;
-
-    const traveled = Math.hypot(hit.x - b.x0, hit.y - b.y0);
-    const rangeFactor = Math.max(0.70, 1 - (traveled / b.maxRange) * 0.30);
-    const effectivePen = b.pen * rangeFactor;
 
     const ratio = effectivePen / effectiveArmor;
     const penetrated = ratio > (0.95 + Math.random() * 0.10);
@@ -1738,9 +1623,10 @@
     tank.hitFlash = 1.0;
     stampTankDecal(tank, hit.localX, hit.localY, penetrated);
 
+    reportHit(b, tank, penetrated ? 'pen' : 'nopen');
     if (penetrated) {
-      AudioSystem.playHit(true);
-      createExplosion(hit.x, hit.y, 32, b.owner);
+      AudioSystem.playHit(true, hit.x, hit.y);
+      createExplosion(hit.x, hit.y, 32);
       damageNumbers.push({
         x: tank.x, y: tank.y - 26,
         text: `PEN ${Math.round(effectivePen)}/${Math.round(effectiveArmor)}`,
@@ -1753,10 +1639,10 @@
       if (!continuing) b.life = 0;
 
     } else {
-      AudioSystem.playHit(false);
+      AudioSystem.playHit(false, hit.x, hit.y);
 
       if (b.ammo === 'AP' && b.caliber >= 75) {
-        for (const role of ['driver', 'gunner', 'loader', 'commander']) {
+        for (const role of CREW_ROLES) {
           if (tank.crew[role].alive && Math.random() < 0.06) {
             tank.crew[role].hp -= 30;
             if (tank.crew[role].hp <= 0) killCrew(tank, role);
@@ -1769,8 +1655,9 @@
       }
 
       if (b.ammo === 'HE' && b.splashDamage > 0) {
-        applySplashDamage(tank, b.splashDamage, b.owner);
-        createExplosion(hit.x, hit.y, b.splashRadius * 1.5, b.owner);
+        applySplashDamage(tank, b.splashDamage);
+        createExplosion(hit.x, hit.y, b.splashRadius * 1.5);
+        heBlast(b, hit.x, hit.y, tank);
       }
 
       for (let k = 0; k < 10; k++) {
@@ -1814,7 +1701,7 @@
     b.ricochetCount++;
     if (b.ricochetCount >= 3) b.life = 0;
 
-    AudioSystem.playHit(false);
+    AudioSystem.playRicochet(hit.x, hit.y);
 
     for (let k = 0; k < 14; k++) {
       const a = Math.atan2(hit.ny, hit.nx) + (Math.random() - 0.5) * 1.6;
@@ -1881,18 +1768,12 @@
       } else if (m.kind === 'engine') {
         damagePart(tank, 'engine', b.damage * 0.60);
         if (!tank.alive) return false;
-        if (!tank.onFire && Math.random() < 0.25) {
-          tank.onFire = true;
-          tank.fireTimer = 6 + Math.random() * 4;
-        }
+        if (Math.random() < 0.25) igniteTank(tank, 6 + Math.random() * 4);
         residualPen -= 22;
       } else {
         damagePart(tank, m.part, b.damage * 0.50);
         if (!tank.alive) return false;
-        if (m.part === 'fuelTank' && !tank.onFire && Math.random() < 0.35) {
-          tank.onFire = true;
-          tank.fireTimer = 8 + Math.random() * 4;
-        }
+        if (m.part === 'fuelTank' && Math.random() < 0.35) igniteTank(tank, 8 + Math.random() * 4);
         residualPen -= 12;
       }
     }
@@ -1931,9 +1812,9 @@
     return false;
   }
 
-  function applySplashDamage(tank, dmg, owner) {
+  function applySplashDamage(tank, dmg) {
     if (!tank.alive || dmg < 5) return;
-    for (const role of ['driver', 'gunner', 'loader', 'commander']) {
+    for (const role of CREW_ROLES) {
       if (tank.crew[role].alive && Math.random() < 0.35) {
         tank.crew[role].hp -= dmg * 0.5;
         if (tank.crew[role].hp <= 0) killCrew(tank, role);
@@ -1944,26 +1825,61 @@
     checkTankDestruction(tank);
   }
 
+  // HE blast: hurts every valid target near the burst, falling off with distance.
+  function heBlast(b, x, y, skip) {
+    if (b.ammo !== 'HE' || !b.splashDamage || !b.targets) return;
+    const R = b.splashRadius * 1.5;
+    for (const t of b.targets) {
+      if (!t.alive || t === skip) continue;
+      const d = Math.max(0, Math.hypot(t.x - x, t.y - y) - t.type.size.w / 2);
+      if (d >= R) continue;
+      if (b.ownerTank && b.ownerTank !== t) t.lastAttacker = b.ownerTank;
+      applySplashDamage(t, b.splashDamage * (1 - d / R));
+    }
+  }
+
   function checkTankDestruction(tank) {
     if (!tank.alive) return;
-    if (tank.parts.hull.hp <= 0) { destroyTank(tank, 'HULL BREACH'); return; }
-    if (tank.parts.engine.hp <= 0 && !tank.onFire) { tank.onFire = true; tank.fireTimer = 8; }
-    if (tank.parts.fuelTank.hp <= 0 && !tank.onFire) { tank.onFire = true; tank.fireTimer = 10; }
+    if (tank.parts.hull.hp <= 0) destroyTank(tank, 'HULL BREACH');
+  }
+
+  // Fires burn for `secs`; the crew can put one out with the extinguisher (X).
+  function igniteTank(tank, secs) {
+    if (tank.onFire || !tank.alive) return;
+    tank.onFire = true;
+    tank.fireTimer = secs;
+    tank.fireAge = 0;
+    if (tank === player) AudioSystem.playFire();
+  }
+
+  function extinguish(tank) {
+    if (!tank.onFire || tank.extCd > 0 || !tank.alive) return;
+    tank.onFire = false;
+    tank.extCd = EXT_COOLDOWN;
+    if (tank === player) { hitBanner('FIRE EXTINGUISHED', '#9fe8ff'); AudioSystem.playExtinguish(); }
   }
 
   function destroyTank(tank, cause) {
     if (!tank.alive) return;
     tank.alive = false;
     tank.deathTimer = 2;
+    tank.wreckT = WRECK_TIME;
+    tank.onFire = false;
+    if (tank === player) AudioSystem.stopEngine();
+    const killer = tank.lastAttacker;
+    if (killer && killer !== tank) {
+      if (killer === player) hitBanner(HIT_TEXT.kill[0], HIT_TEXT.kill[1], true);
+      if (isMpHost()) netFx({ k: 'hit', o: killer.netId, r: 'kill' });
+    }
     if (cause === 'AMMO RACK DETONATION') {
-      AudioSystem.playAmmoDetonation();
-      createExplosion(tank.x, tank.y, 250, 'enemy');
-      createExplosion(tank.x + 15, tank.y - 10, 150, 'enemy');
-      createExplosion(tank.x - 10, tank.y + 10, 120, 'enemy');
+      AudioSystem.playAmmoDetonation(tank.x, tank.y);
+      createExplosion(tank.x, tank.y, 250);
+      createExplosion(tank.x + 15, tank.y - 10, 150);
+      createExplosion(tank.x - 10, tank.y + 10, 120);
       if (gameMode !== GAME_MODES.MULTI && tank !== player && !tank.killed) { tank.killed = true; score += 200; killCount++; addKillFeed(tank, cause); }
     } else {
-      createExplosion(tank.x, tank.y, 180, 'enemy');
-      createExplosion(tank.x + (Math.random() - 0.5) * 20, tank.y + (Math.random() - 0.5) * 20, 100, 'enemy');
+      createExplosion(tank.x, tank.y, 180);
+      createExplosion(tank.x + (Math.random() - 0.5) * 20, tank.y + (Math.random() - 0.5) * 20, 100);
       if (gameMode !== GAME_MODES.MULTI && tank !== player && !tank.killed) { tank.killed = true; score += 100; killCount++; addKillFeed(tank, cause || 'destroyed'); }
     }
     if (gameMode === GAME_MODES.MULTI) mpRegisterDeath(tank, cause);
@@ -1973,13 +1889,12 @@
     const p = tank.parts[part];
     if (!p) return;
     const actualDmg = dmg * 0.4;
+    const wasUp = p.hp > 0;
     p.hp = Math.max(0, p.hp - actualDmg);
+    if (wasUp && p.hp <= 0 && (part === 'engine' || part === 'fuelTank')) igniteTank(tank, part === 'engine' ? 8 : 10);
     if (part !== 'hull') tank.parts.hull.hp = Math.max(0, tank.parts.hull.hp - actualDmg * 0.3);
-    if (part === 'engine') tank.engineDamage = 1 - p.hp / p.maxHp;
-    if (part === 'tracks') tank.trackDamage = 1 - p.hp / p.maxHp;
     if (part === 'gun') {
-      if (p.hp < 25) tank.gunBroken = true;
-      else if (p.hp < 55) tank.gunJammed = Math.random() < 0.3;
+      if (p.hp < GUN_BROKEN_HP) tank.gunBroken = true;
     }
     if (part === 'ammoRack' && p.hp < 20 && Math.random() < 0.25) {
       destroyTank(tank, 'AMMO RACK DETONATION');
@@ -1997,13 +1912,12 @@
     if (!tank.crew[role].alive) return;
     tank.crew[role].alive = false;
     tank.crew[role].hp = 0;
-    if (role === 'gunner') tank.turretTraverseSpeed *= 0.35;
-    if (role === 'loader') tank.reloadTime *= 2.5;
     damageNumbers.push({
       x: tank.x + (Math.random() - 0.5) * 20, y: tank.y,
       text: `${role.toUpperCase()} KIA`, life: 1.5, color: '#ff4444', vy: -25
     });
     if (tank.isPlayer) AudioSystem.playCrewDeath();
+    if (tank.alive && CREW_ROLES.every(r => !tank.crew[r].alive)) destroyTank(tank, 'CREW KNOCKED OUT');
     for (let i = 0; i < 5; i++) {
       pushParticle({
         x: tank.x + (Math.random() - 0.5) * 15,
@@ -2131,14 +2045,52 @@
     }
   }
 
+  // Tanks used to drive through each other. Separate every overlapping pair of
+  // live hulls (OBB vs OBB, SAT on both tanks' axes), half the push each.
+  function resolveTankTankCollisions() {
+    const list = [];
+    if (player && player.alive) list.push(player);
+    for (const e of enemies) if (e.alive) list.push(e);
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i], b = list[j];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const reach = (a.type.size.l + b.type.size.l) / 2;
+        if (dx * dx + dy * dy > reach * reach) continue;
+        const ca = Math.cos(a.angle), sa = Math.sin(a.angle);
+        const cb = Math.cos(b.angle), sb = Math.sin(b.angle);
+        const axes = [[ca, sa], [-sa, ca], [cb, sb], [-sb, cb]];
+        let best = Infinity, mx = 0, my = 0;
+        for (const [ux, uy] of axes) {
+          const ra = a.type.size.l / 2 * Math.abs(ca * ux + sa * uy) + a.type.size.w / 2 * Math.abs(-sa * ux + ca * uy);
+          const rb = b.type.size.l / 2 * Math.abs(cb * ux + sb * uy) + b.type.size.w / 2 * Math.abs(-sb * ux + cb * uy);
+          const d = dx * ux + dy * uy;
+          const o = ra + rb - Math.abs(d);
+          if (o <= 0) { best = 0; break; }
+          if (o < best) { best = o; const s = d < 0 ? -1 : 1; mx = ux * s; my = uy * s; }
+        }
+        if (best <= 0) continue;
+        const h = best / 2;
+        a.x -= mx * h; a.y -= my * h;
+        b.x += mx * h; b.y += my * h;
+        a.speed *= 0.8; b.speed *= 0.8;
+        a.trackL *= 0.8; a.trackR *= 0.8; b.trackL *= 0.8; b.trackR *= 0.8;
+      }
+    }
+  }
+
   // ============ PHYSICS ============
   function updateTankPhysics(tank, dt) {
     if (!tank.alive) return;
 
     // ---- condition modifiers ----
+    // Derived from part hp every tick: several hits (side hits, HE splash) lower hp directly.
+    tank.engineDamage = 1 - tank.parts.engine.hp / tank.parts.engine.maxHp;
+    tank.trackDamage = 1 - tank.parts.tracks.hp / tank.parts.tracks.maxHp;
+    const tracksOut = tank.parts.tracks.hp <= 0;   // a thrown track immobilises the tank
     let enginePower = tank.type.speed * (1 - tank.engineDamage * 0.75);
     if (!tank.crew.driver.alive) enginePower *= 0.15;
-    let trackMult = 1 - tank.trackDamage * 0.85;
+    let trackMult = tracksOut ? 0 : 1 - tank.trackDamage * 0.85;
     if (!tank.crew.driver.alive) trackMult *= 0.2;
 
     const maxTrackSpeed = enginePower * 60 * trackMult;
@@ -2174,7 +2126,7 @@
 
     let angVel = (tank.trackL - tank.trackR) / gauge;
     const maxAng = tank.type.pivot
-                * (1 - tank.trackDamage * 0.7)
+                * (tracksOut ? 0 : 1 - tank.trackDamage * 0.7)
                 * (tank.crew.driver.alive ? 1 : 0.25);
     if (angVel >  maxAng) angVel =  maxAng;
     if (angVel < -maxAng) angVel = -maxAng;
@@ -2193,7 +2145,11 @@
     resolveTankObstacleCollisions(tank);
     resolveTankObstacleCollisions(tank);
 
-    const turretSpeed = tank.turretTraverseSpeed * (tank.crew.gunner.alive ? 1 : 0.3);
+    // Crew penalties are derived from crew state, so reviving crew removes them.
+    tank.reloadTime = tank.type.gun.reload * (tank.crew.loader.alive ? 1 : 2.5);
+    // A damaged turret ring traverses slower (down to 35 %).
+    const ring = 0.35 + 0.65 * (tank.parts.turret.hp / tank.parts.turret.maxHp);
+    const turretSpeed = tank.type.traverse * ring * (tank.crew.gunner.alive ? 1 : 0.105);
     if (tank.turretTargetAngle !== undefined) {
       let tDiff = tank.turretTargetAngle - tank.turretAngle;
       while (tDiff > Math.PI) tDiff -= Math.PI * 2;
@@ -2201,7 +2157,7 @@
       const maxStep = turretSpeed * dt;
       if (Math.abs(tDiff) < maxStep) tank.turretAngle = tank.turretTargetAngle;
       else tank.turretAngle += Math.sign(tDiff) * maxStep;
-      if (Math.abs(tDiff) > 0.02 && tank.isPlayer && Math.random() < dt * 8) AudioSystem.playTurretMotor();
+      if (tank.isPlayer) tank.turretSlew = Math.abs(tDiff) > 0.02 ? Math.min(1, turretSpeed / 2.6) : 0;
     }
 
     if (tank.recoilOffset) {
@@ -2212,17 +2168,22 @@
     if (tank.hitFlash > 0) tank.hitFlash -= dt * 3;
 
     if (tank.reloading) {
+      const before = tank.reloadTimer;
       tank.reloadTimer += dt;
+      const ram = Math.max(0.3, tank.reloadTime - 1.4);
+      if (tank.isPlayer && before < ram && tank.reloadTimer >= ram) AudioSystem.playReload();
       if (tank.reloadTimer >= tank.reloadTime) {
         tank.reloading = false;
         tank.reloadTimer = 0;
-        if (tank.isPlayer) AudioSystem.playReload();
+        if (tank.isPlayer) AudioSystem.playGunReady();
       }
     }
 
+    if (tank.extCd > 0) tank.extCd -= dt;
     if (tank.onFire) {
       tank.fireTimer -= dt;
-      tank.parts.hull.hp -= dt * 18;
+      tank.fireAge += dt;
+      tank.parts.hull.hp -= dt * FIRE_DPS;
       if (Math.random() < 0.5) {
         pushParticle({
           x: tank.x + (Math.random() - 0.5) * 22,
@@ -2245,7 +2206,7 @@
           type: 'smoke', drag: 1.0
         });
       }
-      for (const role of ['driver', 'gunner', 'loader', 'commander']) {
+      for (const role of CREW_ROLES) {
         if (tank.crew[role].alive && Math.random() < dt * 0.2) {
           tank.crew[role].hp -= 12;
           if (tank.crew[role].hp <= 0) killCrew(tank, role);
@@ -2325,6 +2286,7 @@
       if (ffa) targets = allTanks.filter(t => t !== b.ownerTank);
       else if (b.ownerTank === player) targets = enemies;
       else targets = (player && player.alive) ? [player] : [];
+      b.targets = targets;
       updateSingleBullet(b, dt, targets);
       if (b.life <= 0) bullets.splice(i, 1);
     }
@@ -2347,7 +2309,7 @@
     if (sweepBulletObstacles(b)) return;
 
     const hit = sweepShellAgainstTanks(b, targets);
-    if (hit) handleSweptHit(b, hit, b.owner);
+    if (hit) handleSweptHit(b, hit);
   }
 
   function sweepBulletObstacles(b) {
@@ -2370,8 +2332,9 @@
     }
     if (!hitObs) return false;
 
-    createExplosion(hitX, hitY, hitObs.type === 'building' ? 30 : 20, b.owner);
+    createExplosion(hitX, hitY, hitObs.type === 'building' ? 30 : 20);
     hitObs.hp -= hitObs.type === 'building' ? 30 : 15;
+    heBlast(b, hitX, hitY, null);
     b.x = hitX; b.y = hitY;
     b.life = 0;
     return true;
@@ -2398,8 +2361,6 @@
   }
 
   // ============ AI ============
-  const SQUAD = { x: 0, y: 0, t: -999, spotterX: 0, spotterY: 0 };
-
   const AI_SIGHT      = 650;
   const AI_HEARING    = 190;
   const AI_RADIO      = 480;
@@ -2530,7 +2491,6 @@
 
     if (!ai._init) {
       ai._init = true;
-      ai.detectionRange = 950;
       ai.flankAngle = Math.random() * Math.PI * 2;
       ai.strafeDir = Math.random() < 0.5 ? -1 : 1;
       ai.seed = Math.random() * 100;
@@ -2551,6 +2511,8 @@
       ai._intelTarget = false;
     }
 
+    if (tank.onFire && tank.fireAge > 2) extinguish(tank);
+
     if (!player || !player.alive) {
       tank.throttle *= 0.94;
       tank.steering *= 0.9;
@@ -2558,6 +2520,7 @@
     }
 
     ai.fireCooldown -= dt;
+    ai.reactT = (ai.reactT || 0) - dt;
     ai.wanderTimer -= dt;
     ai.avoidTimer -= dt;
     ai.errorTimer -= dt;
@@ -2573,13 +2536,12 @@
     const heard   = dist < AI_HEARING;
 
     if (sighted || heard) {
+      // Reaction time on first contact, shorter for sharper crews.
+      if (!ai.aggro) ai.reactT = (0.9 + Math.random() * 0.8) * (1.4 - aiSkill * 0.6);
       ai.aggro = true;
       ai.lastSeenX = player.x;
       ai.lastSeenY = player.y;
       ai.lostTimer = 0;
-
-      SQUAD.x = player.x; SQUAD.y = player.y; SQUAD.t = gameTime;
-      SQUAD.spotterX = tank.x; SQUAD.spotterY = tank.y;
 
       for (let i = 0; i < enemies.length; i++) {
         const ally = enemies[i];
@@ -2701,7 +2663,9 @@
     const hasAmmo = (tank.currentAmmo === 'AP' && tank.ammoAP > 0) ||
                     (tank.currentAmmo === 'HE' && tank.ammoHE > 0);
 
-    if (los && hasAmmo && !tank.reloading && !tank.gunBroken && ai.fireCooldown <= 0) {
+    // Fair play: the AI only fires from where the player can see it.
+    const visible = tank.x > cam.x - 20 && tank.x < cam.x + W + 20 && tank.y > cam.y - 20 && tank.y < cam.y + H + 20;
+    if (los && visible && ai.reactT <= 0 && hasAmmo && !tank.reloading && !tank.gunBroken && ai.fireCooldown <= 0) {
       const diff = Math.abs(angleDelta(tank.turretAngle, aimAngle));
       const tol = clamp(0.015 + dist * 0.000055, 0.02, 0.09) * (0.85 + aiSkill * 0.5);
 
@@ -2725,9 +2689,9 @@
   // ============ TANK CONTROLS ============
   // Input is a plain object so the same code drives the local player, AI-free
   // remote players on a multiplayer host, and (via the network) other clients:
-  //   { up, down, left, right, tx, ty, fire, rep, ammo }
+  //   { up, down, left, right, tx, ty, fire, rep, ext, ammo }
   // tx/ty are the world-space cursor position.
-  const IDLE_INPUT = { up: false, down: false, left: false, right: false, tx: 0, ty: 0, fire: false, rep: false, ammo: null };
+  const IDLE_INPUT = { up: false, down: false, left: false, right: false, tx: 0, ty: 0, fire: false, rep: false, ext: false, ammo: null };
   let wantAmmo = null;   // multiplayer client: ammo type the player last selected
 
   function collectLocalInput() {
@@ -2740,6 +2704,7 @@
       ty: mouseY + cam.y,
       fire: mouseDown,
       rep: !!keys['KeyF'],
+      ext: !!keys['KeyX'],
       ammo: wantAmmo,
     };
   }
@@ -2758,30 +2723,15 @@
     else tank.steering *= 0.85;
 
     if (input.fire && !tank.reloading && !tank.gunBroken && !input.rep) {
-      const now = performance.now() / 1000;
-      if (now - (tank._lastFire === undefined ? -1e9 : tank._lastFire) > tank.reloadTime * 0.9) {
-        tank._lastFire = now;
-        fireShell(tank, input.tx, input.ty);
-      }
+      fireShell(tank, input.tx, input.ty);
     }
 
+    if (input.ext) extinguish(tank);
     if (input.rep && Math.abs(tank.speed) < 5) repairTank(tank, dt);
 
     if (Math.abs(tank.speed) < 5) {
       for (const zone of ammoZones) {
-        if (!zone.active) {
-          // Singleplayer ticks respawns here (original behaviour);
-          // multiplayer ticks them once per frame in updateAmmoZoneTimers.
-          if (gameMode !== GAME_MODES.MULTI) {
-            zone.respawnTimer -= dt;
-            if (zone.respawnTimer <= 0) {
-              zone.active = true;
-              zone.ammoAP = 20 + Math.floor(Math.random() * 10);
-              zone.ammoHE = 8 + Math.floor(Math.random() * 5);
-            }
-          }
-          continue;
-        }
+        if (!zone.active) continue;   // respawns tick in updateAmmoZoneTimers
         const zdx = tank.x - zone.x;
         const zdy = tank.y - zone.y;
         const dist = Math.sqrt(zdx * zdx + zdy * zdy);
@@ -2799,7 +2749,7 @@
                 zone.active = false;
                 zone.respawnTimer = 60;
               }
-              if (tank.isPlayer) AudioSystem.playReload();
+              if (tank.isPlayer) AudioSystem.playPickup();
               damageNumbers.push({
                 x: tank.x, y: tank.y - 30,
                 text: `+${apGain}AP +${heGain}HE`, life: 2.0, color: '#66ff66', vy: -20
@@ -2828,11 +2778,15 @@
 
   // ============ PLAYER UPDATE ============
   function updatePlayer(dt) {
-    if (!player || !player.alive) return;
+    if (!player || !player.alive) { AudioSystem.stopEngine(); return; }
     applyTankControls(player, collectLocalInput(), dt);
-    if (!player.alive) return;
-    if (Math.abs(player.throttle) > 0.1) AudioSystem.startEngine(player.speed, player.throttle);
-    else AudioSystem.updateEngine(player.speed, 0);
+    if (!player.alive) { AudioSystem.stopEngine(); return; }
+    const top = player.type.speed * 60;
+    AudioSystem.startEngine();
+    AudioSystem.updateEngine(player.speed / top, player.throttle,
+      (Math.abs(player.trackL || 0) + Math.abs(player.trackR || 0)) / (2 * top));
+    AudioSystem.setTurret(player.turretSlew || 0);
+    AudioSystem.setFire(player.onFire);
   }
 
   function repairTank(tank, dt) {
@@ -2856,9 +2810,7 @@
         });
       }
     }
-    if (tank.gunBroken) tank.gunBroken = Math.random() > dt * 0.15;
-    tank.engineDamage = 1 - tank.parts.engine.hp / tank.parts.engine.maxHp;
-    tank.trackDamage = 1 - tank.parts.tracks.hp / tank.parts.tracks.maxHp;
+    tank.gunBroken = tank.parts.gun.hp < GUN_BROKEN_HP;   // a repaired breech works again
 
     // repair sparks
     if (totalRepaired > 0.4 && Math.random() < 0.5) {
@@ -2872,14 +2824,22 @@
         color: '#9fe8ff', alpha: 1, type: 'spark', drag: 3
       });
     }
-    if (totalRepaired > 0.5 && Math.random() < dt * 10) AudioSystem.playTurretMotor();
+    if (totalRepaired > 0.5 && Math.random() < dt * 2.5) AudioSystem.playRepair();
   }
 
   // ============ CAMERA ============
+  // Smoothed follow with a look-ahead toward the cursor, so you see more of where you aim.
   function updateCamera(dt) {
     if (!player) return;
-    cam.x = player.x - W / 2;
-    cam.y = player.y - H / 2;
+    AudioSystem.setListener(player.x, player.y);
+    const tx = player.x - W / 2 + (mouseX - W / 2) * CAM_LOOKAHEAD;
+    const ty = player.y - H / 2 + (mouseY - H / 2) * CAM_LOOKAHEAD;
+    if (cam.snap || Math.hypot(tx - cam.bx, ty - cam.by) > 700) { cam.bx = tx; cam.by = ty; cam.snap = false; }
+    const k = 1 - Math.exp(-dt * 7);
+    cam.bx += (tx - cam.bx) * k;
+    cam.by += (ty - cam.by) * k;
+    cam.x = cam.bx;
+    cam.y = cam.by;
 
     if (shakeTimer > 0) {
       shakeTimer -= dt * 60;
@@ -2915,10 +2875,14 @@
   }
 
   function drawMapBorder() {
-    ctx.strokeStyle = 'rgba(255,60,60,0.35)';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(20,16,10,0.55)';
+    ctx.lineWidth = 4;
     ctx.strokeRect(-cam.x, -cam.y, MAP_W, MAP_H);
   }
+
+  // Per-obstacle cache: rock gradients and baked building roofs, not rebuilt every frame.
+  const obsGradients = new WeakMap();
+  let zoneGlow = null;
 
   function drawObstacles() {
     // ---- ammo zones ----
@@ -2928,62 +2892,68 @@
       if (ssx < -240 || ssx > W + 240 || ssy < -240 || ssy > H + 240) continue;
 
       if (zone.active) {
-        const pulse = 1 + Math.sin(gameTime * 3) * 0.08;
 
+        // trampled-earth depot: ammo boxes stacked around a tarp, faint stake line
+        if (!zoneGlow) {
+          zoneGlow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+          zoneGlow.addColorStop(0, 'rgba(70,58,38,0.35)');
+          zoneGlow.addColorStop(0.8, 'rgba(70,58,38,0.18)');
+          zoneGlow.addColorStop(1, 'rgba(70,58,38,0)');
+        }
         ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const g = ctx.createRadialGradient(ssx, ssy, 0, ssx, ssy, zone.radius * 1.9 * pulse);
-        g.addColorStop(0, 'rgba(80,255,120,0.22)');
-        g.addColorStop(0.5, 'rgba(60,220,100,0.10)');
-        g.addColorStop(1, 'rgba(40,180,80,0)');
-        ctx.fillStyle = g;
+        ctx.translate(ssx, ssy);
+        ctx.scale(zone.radius, zone.radius);
+        ctx.fillStyle = zoneGlow;
         ctx.beginPath();
-        ctx.arc(ssx, ssy, zone.radius * 1.9 * pulse, 0, Math.PI * 2);
+        ctx.arc(0, 0, 1, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
 
-        // crates
-        const crateCount = 5;
+        ctx.save();
+        ctx.translate(ssx, ssy);
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';           // tarp
+        ctx.fillRect(-20, -14, 44, 32);
+        ctx.fillStyle = '#4d5236';
+        ctx.fillRect(-22, -16, 44, 32);
+        ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(-22, -16); ctx.lineTo(22, 16); ctx.moveTo(22, -16); ctx.lineTo(-22, 16); ctx.stroke();
+        const crateCount = 7;
         for (let i = 0; i < crateCount; i++) {
-          const a = (i / crateCount) * Math.PI * 2 + gameTime * 0.35;
-          const cr = zone.radius * 0.62;
-          const cx = ssx + Math.cos(a) * cr;
-          const cy = ssy + Math.sin(a) * cr;
+          const a = (i / crateCount) * Math.PI * 2 + 0.4;
+          const cr = zone.radius * 0.55;
           ctx.save();
-          ctx.translate(cx, cy);
-          ctx.rotate(a * 0.4);
+          ctx.translate(Math.cos(a) * cr, Math.sin(a) * cr);
+          ctx.rotate(a + (i % 3) * 0.2);
           ctx.fillStyle = 'rgba(0,0,0,0.4)';
-          ctx.fillRect(-7, -5, 15, 12);
-          ctx.fillStyle = '#3e5a34';
-          ctx.fillRect(-8, -6, 15, 12);
-          ctx.fillStyle = '#5a7a4a';
-          ctx.fillRect(-8, -6, 15, 3);
-          ctx.strokeStyle = 'rgba(140,220,140,0.55)';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(-8, -6, 15, 12);
+          ctx.fillRect(-6, -4, 15, 10);
+          ctx.fillStyle = '#5e4a30';                  // wooden ammo box
+          ctx.fillRect(-8, -6, 15, 10);
+          ctx.fillStyle = 'rgba(255,230,180,0.18)';
+          ctx.fillRect(-8, -6, 15, 2);
+          ctx.fillStyle = 'rgba(0,0,0,0.35)';
+          ctx.fillRect(-4, -6, 1.5, 10); ctx.fillRect(2.5, -6, 1.5, 10);
           ctx.restore();
         }
+        ctx.restore();
 
-        // ring
-        ctx.strokeStyle = 'rgba(110,255,130,0.8)';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([10, 8]);
-        ctx.lineDashOffset = -gameTime * 22;
+        ctx.strokeStyle = 'rgba(200,185,140,0.35)';    // stake line
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 14]);
         ctx.beginPath();
         ctx.arc(ssx, ssy, zone.radius, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
-        ctx.lineDashOffset = 0;
 
         // label
-        ctx.fillStyle = 'rgba(180,255,190,0.9)';
-        ctx.font = 'bold 17px "Share Tech Mono", monospace';
+        ctx.fillStyle = 'rgba(230,222,200,0.85)';
+        ctx.font = 'bold 14px "Barlow Condensed", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('AMMO', ssx, ssy);
-        ctx.font = '11px "Share Tech Mono", monospace';
-        ctx.fillStyle = 'rgba(150,255,170,0.75)';
-        ctx.fillText(`${zone.ammoAP}AP / ${zone.ammoHE}HE`, ssx, ssy + 18);
+        ctx.fillText('SUPPLY', ssx, ssy + zone.radius * 0.55 + 22);
+        ctx.font = '12px "Barlow Condensed", sans-serif';
+        ctx.fillStyle = 'rgba(220,210,185,0.7)';
+        ctx.fillText(`${zone.ammoAP} AP / ${zone.ammoHE} HE`, ssx, ssy + zone.radius * 0.55 + 35);
         ctx.textAlign = 'start';
         ctx.textBaseline = 'alphabetic';
 
@@ -3000,7 +2970,7 @@
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.fillStyle = 'rgba(170,170,170,0.8)';
-        ctx.font = 'bold 14px "Share Tech Mono", monospace';
+        ctx.font = 'bold 16px "Barlow Condensed", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(`${Math.ceil(zone.respawnTimer)}s`, ssx, ssy);
@@ -3021,31 +2991,47 @@
         ctx.fillStyle = 'rgba(0,0,0,0.45)';
         ctx.fillRect(ssx + 7, ssy + 9, obs.w, obs.h);
 
-        // body
-        const grad = ctx.createLinearGradient(ssx, ssy, ssx + obs.w, ssy + obs.h);
-        grad.addColorStop(0, '#454542');
-        grad.addColorStop(0.5, '#333331');
-        grad.addColorStop(1, '#202020');
-        ctx.fillStyle = grad;
-        ctx.fillRect(ssx, ssy, obs.w, obs.h);
-
-        // roof inner
-        ctx.fillStyle = 'rgba(255,255,255,0.035)';
-        ctx.fillRect(ssx + 7, ssy + 7, obs.w - 14, obs.h - 14);
-
-        // wall edge highlight
-        ctx.strokeStyle = 'rgba(180,180,170,0.30)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(ssx + 1, ssy + 1, obs.w - 2, obs.h - 2);
-        ctx.strokeStyle = 'rgba(0,0,0,0.55)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(ssx + 0.5, ssy + 0.5, obs.w - 1, obs.h - 1);
-
-        // roof details (AC units / vents) — deterministic from seed
-        const seed = obs.seed || 0;
-        ctx.fillStyle = 'rgba(0,0,0,0.30)';
-        ctx.fillRect(ssx + 10 + (seed % 13), ssy + 12 + (seed % 9), 12, 9);
-        ctx.fillRect(ssx + obs.w - 26 - (seed % 7), ssy + obs.h - 22 - (seed % 11), 10, 8);
+        // pitched roof baked once per building: ridge along the long axis,
+        // sunlit / shaded halves, tile courses, chimney
+        let roof = obsGradients.get(obs);
+        if (!roof) {
+          roof = makeCanvas(obs.w, obs.h);
+          const rg = roof.getContext('2d');
+          const seed = Math.floor(obs.seed || 0);   // seeds are floats
+          const tones = ['#7a4a36', '#6b3f30', '#5c5a55', '#7d6a4a', '#4f4c48'];   // clay, old clay, slate, thatch, tar
+          const tone = tones[seed % tones.length];
+          const along = obs.w >= obs.h;
+          rg.fillStyle = shade(tone, 1.18);
+          rg.fillRect(0, 0, obs.w, obs.h);
+          rg.fillStyle = shade(tone, 0.72);          // shaded half
+          if (along) rg.fillRect(0, obs.h / 2, obs.w, obs.h / 2); else rg.fillRect(obs.w / 2, 0, obs.w / 2, obs.h);
+          rg.strokeStyle = 'rgba(0,0,0,0.22)';       // tile courses parallel to the ridge
+          rg.lineWidth = 1;
+          rg.beginPath();
+          if (along) for (let y = 4; y < obs.h; y += 5) { rg.moveTo(0, y + 0.5); rg.lineTo(obs.w, y + 0.5); }
+          else for (let x = 4; x < obs.w; x += 5) { rg.moveTo(x + 0.5, 0); rg.lineTo(x + 0.5, obs.h); }
+          rg.stroke();
+          for (let i = 0; i < obs.w * obs.h / 60; i++) {   // weathered / replaced tiles
+            rg.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,0.12)' : 'rgba(255,240,210,0.08)';
+            rg.fillRect(Math.random() * obs.w, Math.random() * obs.h, 4, 3);
+          }
+          rg.strokeStyle = shade(tone, 1.45);        // ridge
+          rg.lineWidth = 2;
+          rg.beginPath();
+          if (along) { rg.moveTo(0, obs.h / 2); rg.lineTo(obs.w, obs.h / 2); }
+          else { rg.moveTo(obs.w / 2, 0); rg.lineTo(obs.w / 2, obs.h); }
+          rg.stroke();
+          const cx = along ? obs.w * (0.25 + (seed % 5) * 0.1) : obs.w / 2 - 12;
+          const cy = along ? obs.h / 2 - 12 : obs.h * (0.25 + (seed % 5) * 0.1);
+          rg.fillStyle = 'rgba(0,0,0,0.35)'; rg.fillRect(cx + 3, cy + 3, 9, 9);   // chimney + shadow
+          rg.fillStyle = '#6a625a'; rg.fillRect(cx, cy, 9, 9);
+          rg.fillStyle = '#1a1714'; rg.fillRect(cx + 2, cy + 2, 5, 5);
+          rg.strokeStyle = 'rgba(0,0,0,0.6)';        // eaves
+          rg.lineWidth = 1;
+          rg.strokeRect(0.5, 0.5, obs.w - 1, obs.h - 1);
+          obsGradients.set(obs, roof);
+        }
+        ctx.drawImage(roof, ssx, ssy);
 
         // damage
         const dmg = 1 - obs.hp / (obs.maxHp || 800);
@@ -3090,10 +3076,14 @@
         ctx.fill();
 
         // body
-        const rg = ctx.createRadialGradient(-obs.r * 0.35, -obs.r * 0.35, obs.r * 0.1, 0, 0, obs.r * 1.15);
-        rg.addColorStop(0, '#6b6b66');
-        rg.addColorStop(0.5, '#4c4c48');
-        rg.addColorStop(1, '#2a2a28');
+        let rg = obsGradients.get(obs);
+        if (!rg) {
+          rg = ctx.createRadialGradient(-obs.r * 0.35, -obs.r * 0.35, obs.r * 0.1, 0, 0, obs.r * 1.15);
+          rg.addColorStop(0, '#6b6b66');
+          rg.addColorStop(0.5, '#4c4c48');
+          rg.addColorStop(1, '#2a2a28');
+          obsGradients.set(obs, rg);
+        }
         ctx.fillStyle = rg;
         ctx.beginPath();
         ctx.moveTo(v[0].x, v[0].y);
@@ -3121,28 +3111,30 @@
   }
 
   function drawTank(t) {
-    if (!t.alive && t.deathTimer <= 0) return;
+    // Wrecks: SP keeps them for WRECK_TIME; in MP a wreck stays until its owner respawns.
+    if (!t.alive && gameMode !== GAME_MODES.MULTI && !(t.wreckT > 0) && t.deathTimer <= 0) return;
     const ssx = t.x - cam.x, ssy = t.y - cam.y;
     if (ssx < -180 || ssx > W + 180 || ssy < -180 || ssy > H + 180) return;
 
     const sp = spriteCache[t.type.id];
     if (!sp) return;
 
-    const hullW = sp.hull.width;
-    const hullH = sp.hull.height;
+    const hullW = sp.hullW;
+    const hullH = sp.hullH;
 
     // ================= WRECK =================
     if (!t.alive) {
       ctx.save();
-      ctx.globalAlpha = 0.55;
+      ctx.globalAlpha = 0.85 * Math.min(1, (t.wreckT > 0 ? t.wreckT : WRECK_TIME) / 3);   // fade out at the end
       ctx.translate(ssx, ssy);
       ctx.rotate(t.angle);
-      ctx.drawImage(sp.hullWreck, -hullW / 2, -hullH / 2);
+      ctx.drawImage(sp.hullWreck, -hullW / 2, -hullH / 2, hullW, hullH);
       if (t.decalCanvas) ctx.drawImage(t.decalCanvas, -t.decalW / 2, -t.decalH / 2);
       ctx.restore();
       ctx.globalAlpha = 1;
 
-      if (Math.random() < 0.30) {
+      // smoulder for the first seconds only
+      if ((!(t.wreckT > 0) || t.wreckT > WRECK_TIME - 8) && Math.random() < 0.30) {
         pushParticle({
           x: t.x + (Math.random() - 0.5) * 26,
           y: t.y + (Math.random() - 0.5) * 26,
@@ -3157,41 +3149,45 @@
     }
 
     // ================= SHADOW =================
+    // Silhouette shadows offset in screen space, so the sun stays fixed as the tank turns.
     ctx.save();
-    ctx.translate(ssx, ssy);
+    ctx.globalAlpha = 0.4;
+    ctx.translate(ssx + 3, ssy + 4);
+    ctx.save();
     ctx.rotate(t.angle);
-    ctx.fillStyle = 'rgba(0,0,0,0.38)';
-    ctx.beginPath();
-    ctx.ellipse(3, 4, t.type.size.l * 0.52, t.type.size.w * 0.78, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.drawImage(sp.hullShadow, -hullW / 2, -hullH / 2, hullW, hullH);
+    ctx.restore();
+    ctx.translate(2, 2);
+    ctx.rotate(t.turretAngle);
+    ctx.drawImage(sp.turretShadow, -sp.turretOX, -sp.turretH / 2, sp.turretW, sp.turretH);
     ctx.restore();
 
     // ================= HULL =================
     ctx.save();
     ctx.translate(ssx, ssy);
     ctx.rotate(t.angle);
-    ctx.drawImage(sp.hull, -hullW / 2, -hullH / 2);
+    ctx.drawImage(sp.hull, -hullW / 2, -hullH / 2, hullW, hullH);
     if (t.decalCanvas) {
       ctx.drawImage(t.decalCanvas, -t.decalW / 2, -t.decalH / 2);
     }
     if (t.hitFlash > 0.45) {
       ctx.globalAlpha = Math.min(1, (t.hitFlash - 0.45) / 0.55);
-      ctx.drawImage(sp.hullFlash, -hullW / 2, -hullH / 2);
+      ctx.drawImage(sp.hullFlash, -hullW / 2, -hullH / 2, hullW, hullH);
       ctx.globalAlpha = 1;
     }
     ctx.restore();
 
     // ================= TURRET =================
-    const th = sp.turret.height;
+    const th = sp.turretH, tw = sp.turretW;
     const rec = t.recoilOffset || 0;
 
     ctx.save();
     ctx.translate(ssx, ssy);
     ctx.rotate(t.turretAngle);
-    ctx.drawImage(sp.turret, -sp.turretOX - rec * 0.55, -th / 2);
+    ctx.drawImage(sp.turret, -sp.turretOX - rec * 0.55, -th / 2, tw, th);
     if (t.hitFlash > 0.45) {
       ctx.globalAlpha = Math.min(1, (t.hitFlash - 0.45) / 0.55);
-      ctx.drawImage(sp.turretFlash, -sp.turretOX - rec * 0.55, -th / 2);
+      ctx.drawImage(sp.turretFlash, -sp.turretOX - rec * 0.55, -th / 2, tw, th);
       ctx.globalAlpha = 1;
     }
     ctx.restore();
@@ -3270,7 +3266,7 @@
       ctx.stroke();
 
       if (t.name) {
-        ctx.font = '10px "Share Tech Mono", monospace';
+        ctx.font = '12px "Barlow Condensed", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = 'rgba(0,0,0,0.7)';
         ctx.fillText(t.name, ssx + 1, ssy - 43);
@@ -3300,8 +3296,8 @@
           const t0 = b.trail[i - 1];
           const t1 = b.trail[i];
           const a = i / b.trail.length;
-          ctx.strokeStyle = `rgba(255,170,70,${a * 0.55})`;
-          ctx.lineWidth = a * 3.2;
+          ctx.strokeStyle = `rgba(255,190,110,${a * 0.4})`;
+          ctx.lineWidth = a * 1.8;
           ctx.beginPath();
           ctx.moveTo(t0.x - cam.x, t0.y - cam.y);
           ctx.lineTo(t1.x - cam.x, t1.y - cam.y);
@@ -3310,15 +3306,15 @@
       }
 
       // glow
-      const gr = 14;
-      ctx.globalAlpha = 0.55;
+      const gr = 7;
+      ctx.globalAlpha = 0.4;
       ctx.drawImage(glowSprite, bsx - gr, bsy - gr, gr * 2, gr * 2);
       ctx.globalAlpha = 1;
 
       // core
       ctx.fillStyle = b.color;
       ctx.beginPath();
-      ctx.arc(bsx, bsy, 2.6, 0, Math.PI * 2);
+      ctx.arc(bsx, bsy, 1.8, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = '#fffdf2';
@@ -3441,8 +3437,8 @@
       const a = Math.max(0, Math.min(1, d.life));
       ctx.globalAlpha = a;
       ctx.font = d.critical
-        ? 'bold 16px "Orbitron", "Share Tech Mono", monospace'
-        : 'bold 14px "Orbitron", "Share Tech Mono", monospace';
+        ? 'bold 18px "Barlow Condensed", sans-serif'
+        : 'bold 16px "Barlow Condensed", sans-serif';
 
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(0,0,0,0.8)';
@@ -3459,71 +3455,309 @@
     ctx.drawImage(vignetteLayer, 0, 0);
   }
 
+  // ============================================================
+  // COMBAT OVERLAY — reticle with penetration indicator, hit banners,
+  // damage direction, off-screen markers, status alerts (screen space)
+  // ============================================================
+  const PX_PER_M = 10;          // tanks are drawn at roughly 10 px per real metre
+  let banner = null;            // { text, color, big, t } — result of the player's last shot
+  let waveBanner = null;        // { title, sub, t }
+  let dmgArcs = [];             // { a: world angle toward the attacker, t }
+
+  function hitBanner(text, color, big) { banner = { text, color, big: !!big, t: 1.4 }; }
+  function bigBanner(title, sub) { waveBanner = { title, sub: sub || '', t: 2.8 }; }
+  function damageFrom(x, y) {
+    if (!player) return;
+    dmgArcs.push({ a: Math.atan2(y - player.y, x - player.x), t: 1.6 });
+    if (dmgArcs.length > 6) dmgArcs.shift();
+  }
+  function updateUiTimers(dt) {
+    if (banner && (banner.t -= dt) <= 0) banner = null;
+    if (waveBanner && (waveBanner.t -= dt) <= 0) waveBanner = null;
+    for (let i = dmgArcs.length - 1; i >= 0; i--) if ((dmgArcs[i].t -= dt) <= 0) dmgArcs.splice(i, 1);
+  }
+
+  // What the gun is pointing at right now: the first wall, or the first enemy and
+  // how a shell of the loaded ammo would fare against that plate.
+  function aimInfo() {
+    const p = player;
+    const ux = Math.cos(p.turretAngle), uy = Math.sin(p.turretAngle);
+    const range = p.type.gun.range;
+    let wallT = range;
+    for (const o of obstacles) {
+      const h = o.type === 'building'
+        ? rayAABB(p.x, p.y, ux, uy, o.x, o.y, o.w, o.h, wallT)
+        : rayCircle(p.x, p.y, ux, uy, o.x, o.y, o.r, wallT);
+      if (h && h.t < wallT) wallT = h.t;
+    }
+    let best = null;
+    for (const e of enemies) {
+      if (!e.alive) continue;
+      const h = rayOBB(p.x, p.y, ux, uy, e.x, e.y, e.angle, e.type.size.l / 2, e.type.size.w / 2, wallT);
+      if (h && (!best || h.t < best.h.t)) best = { e, h };
+    }
+    if (!best) return { wallT, verdict: null };
+    const ammo = AMMO_TYPES[p.currentAmmo];
+    const r = shotVsArmor({
+      caliber: p.type.gun.caliber, ammo: ammo.name, pen: p.type.gun.pen * ammo.penMult,
+      x0: p.x, y0: p.y, maxRange: range,
+    }, best.e, best.h, ux, uy);
+    const ratio = r.effectivePen / r.effectiveArmor;
+    let verdict;
+    if (r.ricochetChance >= 0.5) verdict = ['RICOCHET', '#ff7a45'];
+    else if (ratio >= 1.05 && r.ricochetChance < 0.2) verdict = ['PEN', '#7ddb6a'];
+    else if (ratio >= 0.95) verdict = ['MAYBE', '#ffc93c'];
+    else verdict = ['NO PEN', '#ff4d4d'];
+    return { wallT: best.h.t, verdict, zone: r.zone };
+  }
+
+  function outlinedText(text, x, y, color, font) {
+    ctx.font = font;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
+  }
+
+  function drawReticle() {
+    if (!player || !player.alive) return;
+    const mx = mouseX, my = mouseY;
+    const info = aimInfo();
+    const distPx = Math.hypot(mx + cam.x - player.x, my + cam.y - player.y);
+    const range = player.type.gun.range;
+    const col = info.verdict ? info.verdict[1] : distPx > range ? '#8a8f93' : '#e8ecef';
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // where the gun actually points, at cursor range (turret lag shows as a gap)
+    const gd = Math.min(distPx, info.wallT + 4);
+    const gx = player.x + Math.cos(player.turretAngle) * gd - cam.x;
+    const gy = player.y + Math.sin(player.turretAngle) * gd - cam.y;
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.arc(gx, gy, 4, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = col; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(gx, gy, 4, 0, Math.PI * 2); ctx.stroke();
+
+    // cursor ring + ticks
+    for (const [lw, c] of [[3.5, 'rgba(0,0,0,0.55)'], [1.5, col]]) {
+      ctx.strokeStyle = c; ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.arc(mx, my, 12, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath();
+      for (let k = 0; k < 4; k++) {
+        const a = k * Math.PI / 2;
+        ctx.moveTo(mx + Math.cos(a) * 16, my + Math.sin(a) * 16);
+        ctx.lineTo(mx + Math.cos(a) * 23, my + Math.sin(a) * 23);
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = col;
+    ctx.fillRect(mx - 1, my - 1, 2, 2);
+
+    // reload ring
+    const prog = player.gunBroken ? 0 : player.reloading ? player.reloadTimer / player.reloadTime : 1;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath(); ctx.arc(mx, my, 28, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = player.gunBroken ? '#ff4d4d' : prog < 1 ? '#ffc93c' : 'rgba(125,219,106,0.9)';
+    ctx.beginPath(); ctx.arc(mx, my, 28, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.001, prog)); ctx.stroke();
+
+    // labels
+    const lab = player.gunBroken ? ['GUN DESTROYED', '#ff4d4d']
+      : info.verdict ? info.verdict
+      : distPx > range ? ['OUT OF RANGE', '#8a8f93']
+      : info.wallT < distPx - 25 ? ['BLOCKED', '#8a8f93'] : null;
+    if (lab) outlinedText(lab[0], mx, my + 42, lab[1], 'bold 13px "Barlow Condensed", sans-serif');
+    outlinedText(`${Math.round(distPx / PX_PER_M)} m`, mx + 44, my - 18, 'rgba(232,236,239,0.85)', '12px "Barlow Condensed", sans-serif');
+    if (player.reloading && !player.gunBroken) {
+      outlinedText((player.reloadTime - player.reloadTimer).toFixed(1) + 's', mx - 44, my - 18, '#ffc93c', '12px "Barlow Condensed", sans-serif');
+    }
+    outlinedText(player.currentAmmo, mx + 40, my + 20, AMMO_TYPES[player.currentAmmo].color, 'bold 12px "Barlow Condensed", sans-serif');
+    ctx.restore();
+  }
+
+  // Arrow on the screen edge toward something off screen; `label` under it.
+  function edgeMarker(wx, wy, color, size, label) {
+    const sx = wx - cam.x, sy = wy - cam.y;
+    if (sx > -10 && sx < W + 10 && sy > -10 && sy < H + 10) return;
+    const cx = W / 2, cy = H / 2;
+    const dx = sx - cx, dy = sy - cy;
+    const m = 30;
+    const k = Math.min((W / 2 - m) / Math.max(1e-6, Math.abs(dx)), (H / 2 - m) / Math.max(1e-6, Math.abs(dy)));
+    const ex = cx + dx * k, ey = cy + dy * k;
+    const a = Math.atan2(dy, dx);
+    ctx.save();
+    ctx.translate(ex, ey);
+    ctx.rotate(a);
+    ctx.fillStyle = color;
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(size, 0); ctx.lineTo(-size * 0.7, size * 0.75); ctx.lineTo(-size * 0.35, 0); ctx.lineTo(-size * 0.7, -size * 0.75);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+    if (label) {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      outlinedText(label, ex - Math.cos(a) * 22, ey - Math.sin(a) * 22, color, '12px "Barlow Condensed", sans-serif');
+    }
+  }
+
+  function drawOffscreenMarkers() {
+    if (!player || !player.alive) return;
+    ctx.save();
+    for (const e of enemies) {
+      if (!e.alive) continue;
+      const d = Math.hypot(e.x - player.x, e.y - player.y);
+      edgeMarker(e.x, e.y, 'rgba(255,90,70,0.9)', 7 + 6 * Math.max(0, 1 - d / 1500), `${Math.round(d / PX_PER_M)}m`);
+    }
+    // point at the nearest supply depot when ammunition runs low
+    if (player.ammoAP + player.ammoHE <= (player.maxAP + player.maxHE) * 0.3) {
+      let best = null, bd = Infinity;
+      for (const z of ammoZones) {
+        if (!z.active) continue;
+        const d = Math.hypot(z.x - player.x, z.y - player.y);
+        if (d < bd) { bd = d; best = z; }
+      }
+      if (best) edgeMarker(best.x, best.y, 'rgba(125,219,106,0.95)', 9, 'SUPPLY');
+    }
+    ctx.restore();
+  }
+
+  function drawDamageArcs() {
+    if (!player || !dmgArcs.length) return;
+    const px = player.x - cam.x, py = player.y - cam.y;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const d of dmgArcs) {
+      ctx.strokeStyle = `rgba(255,60,40,${Math.min(1, d.t / 1.6) * 0.9})`;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(px, py, 72, d.a - 0.32, d.a + 0.32);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawBanners() {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (banner) {
+      ctx.globalAlpha = Math.min(1, banner.t * 2.5);
+      outlinedText(banner.text, W / 2, H * 0.3, banner.color,
+        banner.big ? 'bold 30px "Barlow Condensed", sans-serif' : 'bold 20px "Barlow Condensed", sans-serif');
+    }
+    if (waveBanner) {
+      ctx.globalAlpha = Math.min(1, waveBanner.t * 1.5, (2.8 - waveBanner.t) * 4);
+      outlinedText(waveBanner.title, W / 2, H * 0.17, '#f2f5f7', 'bold 42px "Barlow Condensed", sans-serif');
+      if (waveBanner.sub) outlinedText(waveBanner.sub, W / 2, H * 0.17 + 34, '#ffc93c', '16px "Barlow Condensed", sans-serif');
+    }
+    ctx.globalAlpha = 1;
+
+    // persistent warnings about the player's own tank
+    if (player && player.alive) {
+      const warn = [];
+      const blink = (gameTime * 3) % 1 < 0.6;
+      if (player.onFire) {
+        warn.push(player.extCd > 0
+          ? [`FIRE! EXTINGUISHER READY IN ${Math.ceil(player.extCd)}s`, '#ff8a3c']
+          : ['FIRE! PRESS X TO EXTINGUISH', blink ? '#ff8a3c' : '#ffd0a0']);
+      }
+      if (player.parts.tracks.hp <= 0) warn.push(['TRACKS DESTROYED - HOLD F TO REPAIR', '#ff4d4d']);
+      if (player.gunBroken) warn.push(['GUN DESTROYED - HOLD F (STOPPED) TO REPAIR', '#ff4d4d']);
+      if (player.ammoAP + player.ammoHE === 0) warn.push(['OUT OF AMMO - FIND A SUPPLY DEPOT', '#ffc93c']);
+      const crewDead = CREW_ROLES.filter(r => !player.crew[r].alive).length;
+      if (crewDead >= 2) warn.push([`${crewDead} CREW DOWN - HOLD F TO TREAT`, '#ff4d4d']);
+      warn.forEach((w, i) => outlinedText(w[0], W / 2, H - 150 - i * 20, w[1], 'bold 15px "Barlow Condensed", sans-serif'));
+    }
+    ctx.restore();
+  }
+
   // ============ MINIMAP ============
+  // Map-style: terrain tint, grid squares, buildings and rocks, depots, enemies,
+  // and the player as an arrow (hull) with a sight line (turret).
+  const MM_GRID = 6;
   function drawMinimap() {
-    mctx.fillStyle = '#0a0e08';
-    mctx.fillRect(0, 0, 160, 160);
+    const S = minimap.width, scale = S / MAP_W;
+    mctx.fillStyle = '#2a2d22';
+    mctx.fillRect(0, 0, S, S);
 
-    const scale = 160 / MAP_W;
+    mctx.strokeStyle = 'rgba(255,255,255,0.07)';
+    mctx.lineWidth = 1;
+    mctx.beginPath();
+    for (let i = 1; i < MM_GRID; i++) {
+      const v = Math.round(i * S / MM_GRID) + 0.5;
+      mctx.moveTo(v, 0); mctx.lineTo(v, S);
+      mctx.moveTo(0, v); mctx.lineTo(S, v);
+    }
+    mctx.stroke();
+    mctx.fillStyle = 'rgba(255,255,255,0.22)';
+    mctx.font = '600 9px "Barlow Condensed", sans-serif';
+    mctx.textBaseline = 'top';
+    for (let i = 0; i < MM_GRID; i++) {
+      mctx.fillText('ABCDEF'[i], 2, i * S / MM_GRID + 2);
+      mctx.fillText(String(i + 1), i * S / MM_GRID + 3 + (i ? 0 : 7), 2);
+    }
 
-    // obstacles
-    mctx.fillStyle = '#333';
     for (const obs of obstacles) {
       if (obs.type === 'building') {
+        mctx.fillStyle = '#6a675d';
         mctx.fillRect(obs.x * scale, obs.y * scale, Math.max(1, obs.w * scale), Math.max(1, obs.h * scale));
       } else {
+        mctx.fillStyle = '#4a4c44';
         mctx.beginPath();
         mctx.arc(obs.x * scale, obs.y * scale, Math.max(1, obs.r * scale), 0, Math.PI * 2);
         mctx.fill();
       }
     }
 
-    // ammo zones
     for (const zone of ammoZones) {
-      if (zone.active) {
-        mctx.fillStyle = '#4f4';
-        mctx.beginPath();
-        mctx.arc(zone.x * scale, zone.y * scale, 3, 0, Math.PI * 2);
-        mctx.fill();
-      } else {
-        mctx.fillStyle = '#444';
-        mctx.beginPath();
-        mctx.arc(zone.x * scale, zone.y * scale, 2, 0, Math.PI * 2);
-        mctx.fill();
-      }
+      const zx = zone.x * scale, zy = zone.y * scale;
+      mctx.strokeStyle = zone.active ? 'rgba(143,209,106,0.9)' : 'rgba(150,150,150,0.4)';
+      mctx.lineWidth = 1.5;
+      mctx.strokeRect(zx - 3.5, zy - 3.5, 7, 7);
+      if (zone.active) { mctx.fillStyle = 'rgba(143,209,106,0.35)'; mctx.fillRect(zx - 3.5, zy - 3.5, 7, 7); }
     }
 
-    // enemies
-    mctx.fillStyle = '#ff4444';
     for (const e of enemies) {
       if (!e.alive) continue;
+      mctx.fillStyle = '#ff5a4a';
+      mctx.strokeStyle = 'rgba(0,0,0,0.6)';
+      mctx.lineWidth = 1;
       mctx.beginPath();
-      mctx.arc(e.x * scale, e.y * scale, 2.4, 0, Math.PI * 2);
-      mctx.fill();
+      mctx.arc(e.x * scale, e.y * scale, 3, 0, Math.PI * 2);
+      mctx.fill(); mctx.stroke();
     }
 
-    // player
-    if (player && player.alive) {
-      mctx.fillStyle = '#6f6';
-      mctx.beginPath();
-      mctx.arc(player.x * scale, player.y * scale, 3.2, 0, Math.PI * 2);
-      mctx.fill();
-
-      mctx.strokeStyle = 'rgba(120,255,120,0.85)';
-      mctx.lineWidth = 1.5;
-      mctx.beginPath();
-      mctx.moveTo(player.x * scale, player.y * scale);
-      mctx.lineTo(
-        player.x * scale + Math.cos(player.turretAngle) * 13,
-        player.y * scale + Math.sin(player.turretAngle) * 13
-      );
-      mctx.stroke();
-    }
-
-    // viewport rect
-    mctx.strokeStyle = 'rgba(140,230,120,0.45)';
+    // camera view
+    mctx.strokeStyle = 'rgba(255,255,255,0.35)';
     mctx.lineWidth = 1;
-    mctx.strokeRect(cam.x * scale, cam.y * scale, W * scale, H * scale);
+    mctx.strokeRect(cam.x * scale + 0.5, cam.y * scale + 0.5, W * scale, H * scale);
+
+    if (player && player.alive) {
+      const px = player.x * scale, py = player.y * scale;
+      mctx.strokeStyle = 'rgba(245,201,110,0.7)';
+      mctx.lineWidth = 1;
+      mctx.beginPath();
+      mctx.moveTo(px, py);
+      mctx.lineTo(px + Math.cos(player.turretAngle) * 22, py + Math.sin(player.turretAngle) * 22);
+      mctx.stroke();
+      mctx.save();
+      mctx.translate(px, py);
+      mctx.rotate(player.angle);
+      mctx.fillStyle = '#f5c96e';
+      mctx.strokeStyle = '#000';
+      mctx.beginPath();
+      mctx.moveTo(6, 0); mctx.lineTo(-4.5, 4.5); mctx.lineTo(-2, 0); mctx.lineTo(-4.5, -4.5);
+      mctx.closePath();
+      mctx.fill(); mctx.stroke();
+      mctx.restore();
+    }
   }
 
   // ============ SPAWNING ============
@@ -3597,6 +3831,7 @@
 
     AudioSystem.playWaveAlert();
     addKillFeed(null, `WAVE ${waveNum} — ${currentWaveConfig.count} HOSTILES INBOUND`);
+    bigBanner(`WAVE ${waveNum}`, `${currentWaveConfig.count} hostiles inbound`);
   }
 
   function spawnEnemy() {
@@ -3616,10 +3851,9 @@
     else if (side === 2) { ssx = player.x + (Math.random() - 0.5) * W; ssy = player.y - H * 0.6 - pad; }
     else                 { ssx = player.x + (Math.random() - 0.5) * W; ssy = player.y + H * 0.6 + pad; }
 
-    ssx = Math.max(60, Math.min(MAP_W - 60, ssx));
-    ssy = Math.max(60, Math.min(MAP_H - 60, ssy));
-
-    const enemy = createTank(type, ssx, ssy, Math.random() * Math.PI * 2, false);
+    const spot = clearSpotNear(clamp(ssx, 80, MAP_W - 80), clamp(ssy, 80, MAP_H - 80), 45);
+    const enemy = createTank(type, spot.x, spot.y, Math.atan2(player.y - spot.y, player.x - spot.x), false);
+    enemy.name = type.name;
     enemy.ammoAP = 20 + Math.floor(type.gun.reload * 4);
     enemy.ammoHE = 8  + Math.floor(type.gun.reload * 2);
     enemies.push(enemy);
@@ -3661,14 +3895,15 @@
         player.parts.gun.hp    = Math.min(player.parts.gun.maxHp,    player.parts.gun.hp    + 15);
         player.parts.turret.hp = Math.min(player.parts.turret.maxHp, player.parts.turret.hp + 15);
 
-        if (player.gunBroken && Math.random() < 0.4) player.gunBroken = false;
-        for (const role of ['driver', 'gunner', 'loader', 'commander']) {
+        player.gunBroken = player.parts.gun.hp < GUN_BROKEN_HP;
+        for (const role of CREW_ROLES) {
           if (!player.crew[role].alive && Math.random() < 0.35) {
             player.crew[role].alive = true;
             player.crew[role].hp = 100;
           }
         }
         addKillFeed(null, `WAVE CLEARED — FIELD RESUPPLY`);
+        bigBanner('WAVE CLEARED', 'Field resupply: ammo topped up, repairs made');
       }
 
       wave++;
@@ -3678,106 +3913,132 @@
   }
 
   // ============ HUD ============
+  // DOM writes are skipped when the value has not changed since the last frame.
+  const hudEls = new Map();
+  const hudVals = new Map();
+  function hudSet(id, prop, val) {
+    const key = id + '|' + prop;
+    if (hudVals.get(key) === val) return;
+    hudVals.set(key, val);
+    let el = hudEls.get(id);
+    if (!el) { el = document.getElementById(id); hudEls.set(id, el); }
+    if (prop === 'text') el.textContent = val;
+    else if (prop === 'class') el.className = val;
+    else el.style[prop] = val;
+  }
+
+  // State class for a 0..1 fraction: '' (fine), 'warn' (< 50 %), 'crit' (< 25 %).
+  function sev(f) { return f < 0.25 ? 'crit' : f < 0.5 ? 'warn' : ''; }
+
+  // Damage panel header and silhouette follow the tank the player drives.
+  function setupDamagePanel(type) {
+    byId('dp-tank-name').textContent = type.name;
+    byId('dp-sil-img').src = tankIconURL(type, 2);
+  }
+
   function updateHUD() {
     if (!player) return;
-    dot('dot-driver', player.crew.driver);
-    dot('dot-gunner', player.crew.gunner);
-    dot('dot-loader', player.crew.loader);
-    dot('dot-commander', player.crew.commander);
+    const P = player.parts;
+    for (const r of CREW_ROLES) dot('dot-' + r, player.crew[r]);
 
-    const ammoText = document.getElementById('ammo-readout');
-    const ammoTypeEl = document.getElementById('ammo-type');
-    if (player.currentAmmo === 'AP') {
-      ammoText.textContent = `AP: ${player.ammoAP} / ${player.ammoHE}`;
-      ammoTypeEl.textContent = 'ARMOR-PIERCING';
-    } else {
-      ammoText.textContent = `HE: ${player.ammoHE} / ${player.ammoAP}`;
-      ammoTypeEl.textContent = 'HIGH-EXPLOSIVE';
-    }
+    // hull
+    const hull = Math.max(0, P.hull.hp / P.hull.maxHp);
+    hudSet('hull-txt', 'text', String(Math.ceil(hull * 100)));
+    hudSet('hull-bar', 'width', (hull * 100).toFixed(1) + '%');
+    hudSet('hull-bar', 'class', 'fill ' + sev(hull));
 
-    const reloadBar = document.getElementById('reload-bar');
-    reloadBar.style.width = (player.reloading ? (player.reloadTimer / player.reloadTime) * 100 : 100) + '%';
+    // modules: bars + silhouette pips
+    updateBar('engine', P.engine);
+    updateBar('turret', P.turret);
+    updateBar('gun', P.gun);
+    updateBar('track', P.tracks);
+    pip('pip-gun', player.gunBroken ? 0 : P.gun.hp / P.gun.maxHp);
+    pip('pip-turret', P.turret.hp / P.turret.maxHp);
+    pip('pip-engine', P.engine.hp / P.engine.maxHp);
+    pip('pip-ammoRack', P.ammoRack.hp / P.ammoRack.maxHp);
+    pip('pip-fuelTank', P.fuelTank.hp / P.fuelTank.maxHp);
+    const trk = P.tracks.hp / P.tracks.maxHp;
+    pip('pip-tracksL', trk);
+    pip('pip-tracksR', trk);
 
-    const gunState = document.getElementById('gun-state');
-    if (player.gunBroken) { gunState.textContent = 'DESTROYED'; gunState.style.color = '#f44'; }
-    else if (player.reloading) { gunState.textContent = 'RELOADING...'; gunState.style.color = '#fc0'; }
-    else { gunState.textContent = 'READY'; gunState.style.color = '#e8e8ee'; }
+    // status chips
+    const damaged = Object.values(P).some(p => p.hp < p.maxHp) || CREW_ROLES.some(r => !player.crew[r].alive);
+    hudSet('repair-status', 'display', player.alive && keys['KeyF'] && damaged && Math.abs(player.speed) < 5 ? 'inline-block' : 'none');
+    hudSet('st-fire', 'display', player.alive && player.onFire ? 'inline-block' : 'none');
 
-    updateBar('hull', player.parts.hull.hp / player.parts.hull.maxHp * 100, 'hp');
-    updateBar('engine', player.parts.engine.hp / player.parts.engine.maxHp * 100, 'engine');
-    updateBar('turret', player.parts.turret.hp / player.parts.turret.maxHp * 100, 'turret');
-    updateBar('gun', player.parts.gun.hp / player.parts.gun.maxHp * 100, 'gun');
-    updateBar('track', player.parts.tracks.hp / player.parts.tracks.maxHp * 100, 'track');
+    // ammunition
+    hudSet('ap-count', 'text', String(player.ammoAP));
+    hudSet('he-count', 'text', String(player.ammoHE));
+    hudSet('slot-AP', 'class', 'slot' + (player.currentAmmo === 'AP' ? ' active' : '') + (player.ammoAP ? '' : ' empty'));
+    hudSet('slot-HE', 'class', 'slot' + (player.currentAmmo === 'HE' ? ' active' : '') + (player.ammoHE ? '' : ' empty'));
+    const loaded = player.currentAmmo === 'AP' ? player.ammoAP : player.ammoHE;
+    let rf, rcls, gtxt, gcls;
+    if (player.gunBroken) { rf = 1; rcls = 'broken'; gtxt = 'GUN OUT'; gcls = 'broken'; }
+    else if (player.reloading) { rf = player.reloadTimer / player.reloadTime; rcls = ''; gtxt = (player.reloadTime - player.reloadTimer).toFixed(1) + 's'; gcls = 'busy'; }
+    else if (!loaded) { rf = 0; rcls = 'broken'; gtxt = 'EMPTY'; gcls = 'broken'; }
+    else { rf = 1; rcls = 'ready'; gtxt = 'READY'; gcls = ''; }
+    hudSet('reload-bar', 'width', (rf * 100).toFixed(1) + '%');
+    hudSet('reload-bar', 'class', 'fill reload ' + rcls);
+    hudSet('gun-state', 'text', gtxt);
+    hudSet('gun-state', 'class', gcls);
 
+    // mission strip
+    const mins = Math.floor(gameTime / 60), secs = Math.floor(gameTime % 60);
+    hudSet('timer', 'text', `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`);
+    let aliveN = 0;
+    for (const e of enemies) if (e.alive) aliveN++;
     if (gameMode === GAME_MODES.MULTI) {
       const me = mpStats[myNetId];
-      document.getElementById('score').textContent = me ? me.score : 0;
-    } else {
-      document.getElementById('score').textContent = score;
-    }
-    const mins = Math.floor(gameTime / 60), secs = Math.floor(gameTime % 60);
-    document.getElementById('timer').textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-
-    const aliveN = enemies.filter(e => e.alive).length;
-    if (gameMode === GAME_MODES.MULTI) {
-      const total = enemies.length + 1;
-      document.getElementById('tank-count').textContent =
-        `Tanks alive: ${aliveN + (player.alive ? 1 : 0)} / ${total}`;
-      const ro = document.getElementById('respawn-overlay');
+      hudSet('score', 'text', String(me ? me.score : 0));
+      hudSet('mb-main', 'text', 'FREE FOR ALL');
+      hudSet('mb-sub', 'text', `${aliveN + (player.alive ? 1 : 0)} / ${enemies.length + 1} TANKS ALIVE`);
+      // Not cached: hideMpHud() also writes this element.
+      const ro = byId('respawn-overlay');
       if (!player.alive) {
         ro.style.display = 'block';
-        document.getElementById('respawn-timer').textContent =
-          `Respawning in ${Math.max(0, player.respawnT || 0).toFixed(1)}s`;
+        hudSet('respawn-timer', 'text', `Respawning in ${Math.max(0, player.respawnT || 0).toFixed(1)}s`);
       } else ro.style.display = 'none';
-    } else if (waveState === 'intermission') {
-      document.getElementById('tank-count').textContent =
-        `Wave ${wave} in ${Math.max(0, intermissionTimer).toFixed(1)}s`;
     } else {
-      document.getElementById('tank-count').textContent =
-        `Wave ${wave} — ${aliveN + waveEnemiesRemaining} enemies left`;
+      hudSet('score', 'text', String(score));
+      hudSet('mb-main', 'text', `WAVE ${wave}`);
+      hudSet('mb-sub', 'text', waveState === 'intermission'
+        ? `STARTS IN ${Math.max(0, intermissionTimer).toFixed(1)}s`
+        : `${aliveN + waveEnemiesRemaining} ENEMIES LEFT`);
     }
-
-    const repairEl = document.getElementById('repair-status');
-    if (keys['KeyF'] && player && Math.abs(player.speed) < 5) repairEl.style.display = 'block';
-    else repairEl.style.display = 'none';
   }
 
   function dot(id, crew) {
-    const el = document.getElementById(id);
-    if (!crew.alive) el.className = 'dot dead';
-    else if (crew.hp < 50) el.className = 'dot crit';
-    else el.className = 'dot';
+    hudSet(id, 'class', !crew.alive ? 'crew dead' : crew.hp < 50 ? 'crew crit' : 'crew');
   }
 
-  function updateBar(id, pct, type) {
-    const bar = document.getElementById(`${id}-bar`), txt = document.getElementById(`${id}-txt`);
-    pct = Math.max(0, pct);
-    bar.style.width = pct + '%';
-    bar.className = `bar ${type}`;
-    txt.textContent = Math.round(pct) + '%';
-    if (pct < 25) bar.style.background = '#f44';
-    else if (pct < 50) bar.style.background = '#fc0';
+  function pip(id, f) {
+    hudSet(id, 'class', (id.startsWith('pip-tracks') ? 'pip trk ' + (id.endsWith('L') ? 'l ' : 'r ') : 'pip ') + (f <= 0 ? 'dead' : sev(f)));
+  }
+
+  function updateBar(id, part) {
+    const f = Math.max(0, part.hp / part.maxHp);
+    hudSet(`${id}-bar`, 'width', (f * 100).toFixed(1) + '%');
+    hudSet(`${id}-bar`, 'class', 'fill ' + sev(f));
+    hudSet(`${id}-txt`, 'text', String(Math.round(f * 100)));
+    hudSet(`${id}-txt`, 'class', 'mval ' + sev(f));
   }
 
   // ============ KILL FEED ============
   function addKillFeed(tank, msg) {
-    const feed = document.getElementById('kill-feed');
+    const feed = byId('kill-feed');
     const div = document.createElement('div');
-    div.className = 'kill-msg';
+    div.className = tank ? 'kill-msg' : 'kill-msg sys';
     if (tank) {
-      div.appendChild(document.createTextNode('💥 '));
       const nm = document.createElement('span');
-      nm.style.color = '#f66';
+      nm.className = 'who';
       nm.textContent = tank.type.name;
       div.appendChild(nm);
-      div.appendChild(document.createTextNode(' ' + (msg || 'destroyed')));
+      div.appendChild(document.createTextNode(' ' + String(msg || 'destroyed').toLowerCase()));
     } else {
-      const sp = document.createElement('span');
-      sp.style.color = '#fc0';
-      sp.textContent = msg;
-      div.appendChild(sp);
+      div.textContent = msg;
     }
     feed.appendChild(div);
+    while (feed.children.length > 6) feed.firstChild.remove();
     setTimeout(() => div.remove(), 4000);
     if (isMpHost()) netFx({ k: 'feed', tn: tank ? tank.type.name : null, m: String(msg || '') });
   }
@@ -3791,21 +4052,32 @@
   // ============ GAME OVER ============
   function gameOver() {
     gameRunning = false;
+    AudioSystem.stopEngine();
+    // Personal best, kept in this browser only.
+    let best = null;
+    try { best = JSON.parse(localStorage.getItem('steelfury.best') || 'null'); } catch (e) {}
+    const isBest = score > 0 && (!best || score > best.score);
+    if (isBest) try { localStorage.setItem('steelfury.best', JSON.stringify({ score, wave: wave - 1, kills: killCount })); } catch (e) {}
     document.querySelector('#gameover-screen h1').textContent = 'ELIMINATED';
     document.getElementById('restart-btn').textContent = 'RETURN TO BATTLE';
     const screen = document.getElementById('gameover-screen');
     screen.style.display = 'flex';
     document.getElementById('go-stats').innerHTML = `
-      Score: <b style="color:#6f6">${score}</b><br>
-      Kills: <b style="color:#f66">${killCount}</b><br>
-      Survival Time: <b>${Math.floor(gameTime / 60)}:${String(Math.floor(gameTime % 60)).padStart(2, '0')}</b><br>
-      Waves Survived: <b>${wave - 1}</b>
+      <div class="go-grid">
+        <div class="go-cell"><small>SCORE</small><b>${score}</b></div>
+        <div class="go-cell"><small>KILLS</small><b>${killCount}</b></div>
+        <div class="go-cell"><small>WAVES SURVIVED</small><b>${wave - 1}</b></div>
+        <div class="go-cell"><small>TIME</small><b>${Math.floor(gameTime / 60)}:${String(Math.floor(gameTime % 60)).padStart(2, '0')}</b></div>
+      </div>
+      ${isBest ? '<div class="go-best new">NEW PERSONAL BEST</div>'
+        : best ? `<div class="go-best">Personal best ${Number(best.score) || 0} · wave ${Number(best.wave) || 0}</div>` : ''}
     `;
     AudioSystem.playGameOver();
   }
 
   // ============ INPUT ============
   function selectAmmo(type) {
+    if (player.currentAmmo !== type) AudioSystem.playAmmoSwitch();
     player.currentAmmo = type;
     if (netRole === 'client') wantAmmo = type;
   }
@@ -3816,10 +4088,31 @@
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
       e.preventDefault();
     }
-    if (e.code === 'KeyQ' && player) selectAmmo('AP');
-    if (e.code === 'KeyE' && player) selectAmmo('HE');
+    if ((e.code === 'KeyQ' || e.code === 'Digit1') && player) selectAmmo('AP');
+    if ((e.code === 'KeyE' || e.code === 'Digit2') && player) selectAmmo('HE');
+    if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) setPaused(!paused);
+    if (e.code === 'KeyM' && !e.repeat) AudioSystem.setMuted(!AudioSystem.isMuted());
   });
+  // Singleplayer pauses itself when the tab is hidden.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
+
+  // Only singleplayer can pause; multiplayer keeps running for everyone else.
+  let paused = false;
+  function setPaused(on) {
+    on = !!on && gameRunning && gameMode === GAME_MODES.SINGLE;
+    if (on === paused) return;
+    paused = on;
+    byId('pause-screen').style.display = on ? 'flex' : 'none';
+    for (const k in keys) keys[k] = false;
+    mouseDown = false;
+    if (on) AudioSystem.stopEngine();
+  }
   window.addEventListener('keyup', e => { keys[e.code] = false; });
+  // A key or button released while the window is unfocused is never seen; clear them.
+  window.addEventListener('blur', () => {
+    for (const k in keys) keys[k] = false;
+    mouseDown = false;
+  });
 
   canvas.addEventListener('mousemove', e => {
     const r = canvas.getBoundingClientRect();
@@ -3833,54 +4126,63 @@
     if (player) selectAmmo(player.currentAmmo === 'AP' ? 'HE' : 'AP');
   });
 
-  // ============ SINGLEPLAYER TICK (unchanged behaviour) ============
+  // ============ SINGLEPLAYER TICK ============
   function spTick(dt) {
     updatePlayer(dt);
     for (const e of enemies) {
       if (e.alive) updateAI(e, dt);
       updateTankPhysics(e, dt);
     }
+    resolveTankTankCollisions();
+    updateAmmoZoneTimers(dt);
     updateBullets(dt);
     updateCamera(dt);
-    // AI wave spawning is a singleplayer-only system. Multiplayer will
-    // eventually populate `enemies`/other players via network events instead.
-    if (gameMode === GAME_MODES.SINGLE) updateSpawning(dt);
+    updateSpawning(dt);
     updateParticles(dt);
+    updateUiTimers(dt);
 
     if (player && !player.alive && player.deathTimer > 0) player.deathTimer -= dt;
     if (player && !player.alive && player.deathTimer <= 0) gameOver();
 
-    for (let i = enemies.length - 1; i >= 0; i--) {
-      if (!enemies[i].alive && enemies[i].deathTimer > 0) enemies[i].deathTimer -= dt;
-      if (!enemies[i].alive && enemies[i].deathTimer <= 0 && enemies[i].deathTimer > -100) {
-        enemies[i].deathTimer = -100;
-        if (!enemies[i].killed) {
-          enemies[i].killed = true;
-          score += 100;
-          killCount++;
-          addKillFeed(enemies[i], 'destroyed');
-        }
-      }
-    }
-    enemies = enemies.filter(e => e.deathTimer > -50);
+    // Score and kill feed are handled in destroyTank; wrecks stay on the field for a while.
+    for (const e of enemies) if (!e.alive) { e.deathTimer -= dt; e.wreckT -= dt; }
+    enemies = enemies.filter(e => e.alive || e.wreckT > 0);
   }
 
   // ============ MAIN LOOP ============
-  function gameLoop(timestamp) {
-    if (!gameRunning) { requestAnimationFrame(gameLoop); return; }
-    const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
-    lastTime = timestamp;
-    gameTime += dt;
+  // Advance the simulation to `now`. The MP host catches up in 50 ms steps
+  // (up to 1 s) so a slow or backgrounded tab does not run the match in slow motion.
+  function advanceSim(now) {
+    let rem = Math.min(isMpHost() ? 1 : 0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    do {
+      const dt = Math.min(0.05, Math.max(0, rem));
+      rem -= dt;
+      gameTime += dt;
+      if (gameMode === GAME_MODES.MULTI) {
+        if (netRole === 'host') mpHostTick(dt);
+        else if (netRole === 'client') mpClientTick(dt);
+      } else {
+        spTick(dt);
+      }
+    } while (rem > 1e-6 && gameRunning);
+  }
 
-    if (gameMode === GAME_MODES.MULTI) {
-      if (netRole === 'host') mpHostTick(dt);
-      else if (netRole === 'client') mpClientTick(dt);
-    } else {
-      spTick(dt);
-    }
+  // Browsers stop requestAnimationFrame in hidden tabs, which would freeze
+  // every client. Keep the host simulating from a timer while hidden.
+  setInterval(() => {
+    if (document.hidden && gameRunning && isMpHost()) advanceSim(performance.now());
+  }, 250);
+
+  function gameLoop(timestamp) {
+    // Schedule first: an error below must not kill the loop for good.
+    requestAnimationFrame(gameLoop);
+    if (!gameRunning) return;
+    if (paused) lastTime = timestamp;   // keep drawing the frozen scene
+    else advanceSim(timestamp);
 
     // ---------- RENDER ----------
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.setTransform(RS, 0, 0, RS, 0, 0);
     ctx.clearRect(0, 0, W, H);
 
     drawTerrain();
@@ -3896,10 +4198,12 @@
     drawDamageNumbers();
 
     drawVignette();
+    drawDamageArcs();
+    drawOffscreenMarkers();
+    drawReticle();
+    drawBanners();
     drawMinimap();
     updateHUD();
-
-    requestAnimationFrame(gameLoop);
   }
 
   function updateParticles(dt) {
@@ -3927,7 +4231,8 @@
       p.alpha = Math.max(0, p.life / p.maxLife);
       if (p.type === 'smoke') p.alpha *= 0.62;
 
-      if (p.life <= 0) particles.splice(i, 1);
+      // Swap-remove: the last element was already updated (loop runs downwards).
+      if (p.life <= 0) { particles[i] = particles[particles.length - 1]; particles.pop(); }
     }
 
     for (let i = explosions.length - 1; i >= 0; i--) {
@@ -3959,11 +4264,13 @@
   let netRole = null;               // 'host' | 'client' | null
   let myNetId = null;
   let mpRoster = [];                // [{ id, name, tankIdx, host }]
-  let mpStats = {};                 // id -> { name, kills, deaths, score }
-  let mpTanks = {};                 // id -> tank
-  let mpInputs = {};                // host: id -> latest sanitized input
+  // Null-prototype objects: keys are remote peer ids, which a peer chooses itself.
+  let mpStats = Object.create(null);   // id -> { name, kills, deaths, score }
+  let mpTanks = Object.create(null);   // id -> tank
+  let mpInputs = Object.create(null);  // host: id -> latest sanitized input
   let mpDeadObs = new Set();        // host: destroyed obstacle ids
   let mpDeadCount = 0;              // client: how many dead obstacles applied
+  let mpDeadSent = 0;               // host: size of mpDeadObs at the last snapshot that carried it
   let mpInLobby = false;
   let mpInMatch = false;
   let mpLobbyName = '';
@@ -3991,7 +4298,7 @@
     const n = v => Math.max(-1e5, Math.min(1e5, num(v)));
     return {
       up: !!i.up, down: !!i.down, left: !!i.left, right: !!i.right,
-      tx: n(i.tx), ty: n(i.ty), fire: !!i.fire, rep: !!i.rep,
+      tx: n(i.tx), ty: n(i.ty), fire: !!i.fire, rep: !!i.rep, ext: !!i.ext,
       ammo: (i.ammo === 'AP' || i.ammo === 'HE') ? i.ammo : null,
     };
   }
@@ -4059,6 +4366,7 @@
     if (r === 'client') NET.leave();
     netRole = null;
     gameRunning = false;
+    AudioSystem.stopEngine();
     mpInMatch = false; mpInLobby = false; mpNetReady = false;
     wantAmmo = null;
     hideMpHud();
@@ -4169,7 +4477,7 @@
     mpSetStatus('Joining lobby…');
     NET.joinLobby(lobbyId, { name: sanitizeName(byId('mp-name-input').value), tankIdx: mpTankIdx() });
     clearTimeout(mpJoinTimer);
-    mpJoinTimer = setTimeout(() => { if (!mpInLobby) mpJoinFailed('The host did not respond.'); }, 12000);
+    mpJoinTimer = setTimeout(() => { if (!mpInLobby) mpJoinFailed('The host did not respond. A strict firewall or router (no relay server is used) can block the connection.'); }, 12000);
   }
 
   function mpJoinFailed(msg) {
@@ -4203,7 +4511,10 @@
       mpRoster = cleanRoster(payload.roster);
       showLobby();
     });
-    NET.on('join-rejected', r => mpJoinFailed(String(r || 'Join rejected.').slice(0, 80)));
+    NET.on('join-rejected', r => {
+      if (mpInMatch) mpFinish('MATCH OVER', 'Connection to the host failed.');
+      else mpJoinFailed(String(r || 'Join rejected.').slice(0, 80));
+    });
     NET.on('roster-update', roster => {
       if (netRole !== 'client') return;
       mpRoster = cleanRoster(roster);
@@ -4264,7 +4575,7 @@
   function resetWorldState() {
     bullets = []; enemies = []; particles = []; explosions = []; damageNumbers = [];
     gameTime = 0; wantAmmo = null; mpSnapAccum = 0; mpScoreKey = '';
-    mpTanks = {}; mpStats = {}; mpInputs = {}; mpDeadObs = new Set(); mpDeadCount = 0;
+    mpTanks = Object.create(null); mpStats = Object.create(null); mpInputs = Object.create(null); mpDeadObs = new Set(); mpDeadCount = 0; mpDeadSent = 0;
     shakeTimer = 0;
   }
 
@@ -4272,12 +4583,7 @@
     for (let i = 0; i < 60; i++) {
       const x = 250 + Math.random() * (MAP_W - 500);
       const y = 250 + Math.random() * (MAP_H - 500);
-      let ok = true;
-      for (const o of obstacles) {
-        if (o.type === 'building') {
-          if (x > o.x - 70 && x < o.x + o.w + 70 && y > o.y - 70 && y < o.y + o.h + 70) { ok = false; break; }
-        } else if (Math.hypot(x - o.x, y - o.y) < o.r + 70) { ok = false; break; }
-      }
+      let ok = spotClear(x, y, 70);
       if (!ok) continue;
       for (const a of avoid) if (Math.hypot(x - a.x, y - a.y) < 600) { ok = false; break; }
       if (ok) return { x, y, a: Math.random() * Math.PI * 2 };
@@ -4291,6 +4597,9 @@
     byId('mp-scoreboard').style.display = 'block';
     byId('mp-match-btn').textContent = netRole === 'host' ? 'END MATCH' : 'LEAVE MATCH';
     byId('kill-feed').textContent = '';
+    if (player) setupDamagePanel(player.type);
+    banner = null; waveBanner = null; dmgArcs = [];
+    cam.snap = true;
     gameRunning = true;
     lastTime = performance.now();
     mpRefreshScoreboard();
@@ -4354,10 +4663,12 @@
     for (const e of enemies) {
       if (e.alive) applyTankControls(e, mpInputs[e.netId] || IDLE_INPUT, dt);
     }
+    resolveTankTankCollisions();
     updateAmmoZoneTimers(dt);
     updateBullets(dt);
     updateCamera(dt);
     updateParticles(dt);
+    updateUiTimers(dt);
     mpUpdateRespawns(dt);
 
     mpSnapAccum += dt;
@@ -4400,7 +4711,6 @@
     Object.assign(t, fresh, { netId: t.netId, name: t.name });
     t.respawnT = 0;
     t.lastAttacker = null;
-    t._lastFire = -1e9;
     t._tx = sp.x; t._ty = sp.y; t._ta = sp.a; t._tt = sp.a;
   }
 
@@ -4424,13 +4734,15 @@
   function buildSnapshot() {
     const tanks = [];
     for (const id in mpTanks) tanks.push(packTank(mpTanks[id]));
-    return {
+    const snap = {
       t: tanks,
       b: bullets.map(b => [Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), b.ammo === 'HE' ? 1 : 0]),
       st: Object.keys(mpStats).map(id => [id, mpStats[id].kills, mpStats[id].deaths, mpStats[id].score]),
       z: ammoZones.map(z => z.active ? 1 : 0),
-      d: Array.from(mpDeadObs),
     };
+    // Full list, but only when it changed (the channel is reliable and ordered).
+    if (mpDeadObs.size !== mpDeadSent) { snap.d = Array.from(mpDeadObs); mpDeadSent = mpDeadObs.size; }
+    return snap;
   }
 
   // ---------------- client rendering ----------------
@@ -4455,11 +4767,11 @@
     }
     updateCamera(dt);
     updateParticles(dt);
+    updateUiTimers(dt);
   }
 
   function applySnapshot(s) {
     if (netRole !== 'client' || !mpInMatch || !s || !Array.isArray(s.t)) return;
-    const CREW = ['driver', 'gunner', 'loader', 'commander'];
 
     for (const d of s.t) {
       const t = mpTanks[d.id];
@@ -4477,7 +4789,7 @@
       t.respawnT = num(d.rt);
       P.hull.hp = num(d.hp[0]); P.engine.hp = num(d.hp[1]); P.turret.hp = num(d.hp[2]);
       P.gun.hp = num(d.hp[3]); P.tracks.hp = num(d.hp[4]); P.ammoRack.hp = num(d.hp[5]); P.fuelTank.hp = num(d.hp[6]);
-      CREW.forEach((r, i) => { const v = num(d.cr[i]); t.crew[r].alive = v > 0; t.crew[r].hp = v; });
+      CREW_ROLES.forEach((r, i) => { const v = num(d.cr[i]); t.crew[r].alive = v > 0; t.crew[r].hp = v; });
       t.ammoAP = num(d.ap); t.ammoHE = num(d.he);
       t.currentAmmo = (t === player && wantAmmo) ? wantAmmo : (d.cu ? 'HE' : 'AP');
       t.reloading = !!d.rl; t.reloadTimer = num(d.rp); t.reloadTime = num(d.rd, 1) || 1;
@@ -4500,7 +4812,7 @@
     });
 
     if (Array.isArray(s.st)) {
-      const next = {};
+      const next = Object.create(null);
       for (const r of s.st) {
         const t = mpTanks[r[0]];
         next[r[0]] = { name: t ? t.name : 'Player', kills: num(r[1]), deaths: num(r[2]), score: num(r[3]) };
@@ -4520,11 +4832,17 @@
     if (netRole !== 'client' || !mpInMatch || !fx) return;
     switch (fx.k) {
       case 'boom':
-        createExplosion(num(fx.x), num(fx.y), Math.max(5, Math.min(300, num(fx.r, 30))), 'enemy');
+        createExplosion(num(fx.x), num(fx.y), Math.max(5, Math.min(300, num(fx.r, 30))));
         break;
       case 'shot':
-        AudioSystem.playGunshot(fx.id === myNetId, num(fx.cal, 75));
+        AudioSystem.playGunshot(fx.id === myNetId, num(fx.cal, 75), fx.x == null ? undefined : num(fx.x), fx.y == null ? undefined : num(fx.y));
         break;
+      case 'hit': {
+        const h = HIT_TEXT[fx.r];
+        if (h && fx.o === myNetId) hitBanner(h[0], h[1], fx.r === 'kill');
+        if (fx.v === myNetId && fx.r !== 'kill') damageFrom(num(fx.ax), num(fx.ay));
+        break;
+      }
       case 'feed':
         addKillFeed(fx.tn ? { type: { name: String(fx.tn).slice(0, 30) } } : null, String(fx.m || '').slice(0, 120));
         break;
@@ -4568,6 +4886,7 @@
   function mpFinish(title, msg) {
     if (!netRole) return;
     gameRunning = false;
+    AudioSystem.stopEngine();
     clearInterval(mpListTimer);
     clearTimeout(mpJoinTimer);
     const standings = mpStandings();
@@ -4580,11 +4899,17 @@
     const box = byId('go-stats');
     box.textContent = '';
     const m = document.createElement('div');
+    m.className = 'go-msg';
     m.textContent = msg;
     box.appendChild(m);
     standings.forEach((p, i) => {
       const r = document.createElement('div');
-      r.textContent = `${i + 1}. ${p.name} — ${p.kills} kills / ${p.deaths} deaths`;
+      r.className = 'go-row';
+      const a = document.createElement('span');
+      a.textContent = `${i + 1}. ${p.name}`;
+      const b = document.createElement('span');
+      b.textContent = `${p.kills} K / ${p.deaths} D`;
+      r.appendChild(a); r.appendChild(b);
       box.appendChild(r);
     });
     byId('restart-btn').textContent = 'RETURN TO MENU';
@@ -4593,38 +4918,70 @@
   }
 
   // ============ START ============
-  function buildTankSelect(containerId) {
-    const container = document.getElementById(containerId || 'tank-select');
+  const nationOf = t => GERMAN_TANKS.includes(TANK_TYPES.indexOf(t)) ? 'GERMANY' : 'USSR';
+  const kmh = t => Math.round(t.speed * 60 / PX_PER_M * 3.6);   // speed is ×60 px/s at full throttle
+
+  // Hangar stats: [label, value text, bar fraction against the best tank].
+  function tankStats(t) {
+    const max = f => Math.max(...TANK_TYPES.map(f));
+    return [
+      ['Penetration', `${t.gun.pen} mm`, t.gun.pen / max(x => x.gun.pen)],
+      ['Damage', String(t.gun.damage), t.gun.damage / max(x => x.gun.damage)],
+      ['Reload', `${t.gun.reload.toFixed(1)} s`, Math.min(...TANK_TYPES.map(x => x.gun.reload)) / t.gun.reload],
+      ['Range', `${Math.round(t.gun.range / PX_PER_M)} m`, t.gun.range / max(x => x.gun.range)],
+      ['Armor F / S / R', `${t.armor.front} / ${t.armor.side} / ${t.armor.rear}`, t.armor.front / max(x => x.armor.front)],
+      ['Turret armor', `${t.armor.turret} mm`, t.armor.turret / max(x => x.armor.turret)],
+      ['Top speed', `${kmh(t)} km/h`, t.speed / max(x => x.speed)],
+      ['Turret traverse', `${Math.round(t.traverse * 180 / Math.PI)}°/s`, t.traverse / max(x => x.traverse)],
+    ];
+  }
+
+  function showTankDetails(t) {
+    byId('sp-preview-nation').textContent = nationOf(t);
+    byId('sp-preview-name').textContent = t.name;
+    byId('sp-preview-img').src = tankIconURL(t, 4);
+    const grid = byId('sp-preview-stats');
+    grid.textContent = '';
+    for (const [lbl, val, f] of tankStats(t)) {
+      const d = document.createElement('div');
+      d.className = 'stat';
+      d.innerHTML = '<div class="row"><span class="lbl"></span><span class="val"></span></div><div class="bar"><i></i></div>';
+      d.querySelector('.lbl').textContent = lbl;
+      d.querySelector('.val').textContent = val;
+      d.querySelector('i').style.width = Math.round(f * 100) + '%';
+      grid.appendChild(d);
+    }
+  }
+
+  function buildTankSelect(containerId, withDetails) {
+    const container = byId(containerId);
     TANK_TYPES.forEach((tk, idx) => {
       const div = document.createElement('div');
       div.className = 'tank-option' + (idx === 3 ? ' selected' : '');
       div.dataset.idx = idx;
       div.innerHTML = `
-        <div class="icon">
-          <svg width="28" height="28" viewBox="0 0 28 28">
-            <rect x="6" y="10" width="16" height="8" rx="1" fill="${tk.color}" stroke="${tk.accent}" stroke-width="1"/>
-            <rect x="14" y="11" width="8" height="3" fill="${tk.gunColor}"/>
-            <circle cx="14" cy="14" r="4" fill="${tk.color}" stroke="${tk.accent}" stroke-width="1"/>
-          </svg>
-        </div>
+        <div class="icon"><img src="${tankIconURL(tk, 2)}" alt=""></div>
         <div class="info">
           <div class="name">${tk.name}</div>
-          <div class="stats">SPD:${tk.speed} | PVT:${tk.pivot} | GUN:${tk.gun.caliber}mm | RLD:${tk.gun.reload}s | ${tk.armor.front}F/${tk.armor.side}S</div>
+          <div class="stats">${tk.gun.caliber} mm gun · ${tk.armor.front} mm front</div>
         </div>
+        <span class="nat">${nationOf(tk) === 'USSR' ? 'USSR' : 'GER'}</span>
       `;
       div.addEventListener('click', () => {
         container.querySelectorAll('.tank-option').forEach(el => el.classList.remove('selected'));
         div.classList.add('selected');
+        if (withDetails) showTankDetails(tk);
       });
       container.appendChild(div);
     });
+    if (withDetails) showTankDetails(TANK_TYPES[3]);
   }
 
   function startGame() {
     gameMode = GAME_MODES.SINGLE;
     netRole = null;
     wantAmmo = null;
-    mpTanks = {};
+    mpTanks = Object.create(null);
     hideMpHud();
 
     const tankIdx = parseInt(document.querySelector('#tank-select .tank-option.selected')?.dataset.idx || '3');
@@ -4645,15 +5002,17 @@
     currentWaveConfig = getWaveConfig(1);
     aiSkill = currentWaveConfig.aiSkill;
     spawnTimer = 1.2;
-    SQUAD.t = -999;
-    SQUAD.spotterX = 0;
-    SQUAD.spotterY = 0;
 
     generateMap();
-    player = createTank(tankType, MAP_W / 2, MAP_H / 2, 0, true);
+    const start = clearSpotNear(MAP_W / 2, MAP_H / 2, 50);
+    player = createTank(tankType, start.x, start.y, 0, true);
+    setupDamagePanel(tankType);
 
     document.getElementById('start-screen').style.display = 'none';
     document.getElementById('gameover-screen').style.display = 'none';
+    banner = null; waveBanner = null; dmgArcs = [];
+    cam.snap = true;
+    paused = false;
     gameRunning = true;
     lastTime = performance.now();
     AudioSystem.init();
@@ -4664,6 +5023,14 @@
     ['mode-select-screen', 'start-screen', 'multiplayer-screen', 'lobby-screen', 'gameover-screen']
       .forEach(s => { document.getElementById(s).style.display = (s === id) ? 'flex' : 'none'; });
   }
+
+  // Menu sounds for every button and hangar tank card.
+  const UI_SOUND = 'button, .tank-option';
+  document.addEventListener('click', e => { if (e.target.closest(UI_SOUND)) AudioSystem.playClick(); });
+  document.addEventListener('mouseover', e => {
+    const el = e.target.closest(UI_SOUND);
+    if (el && !el.disabled && !el.contains(e.relatedTarget)) AudioSystem.playHover();
+  });
 
   document.getElementById('mode-singleplayer').addEventListener('click', () => {
     gameMode = GAME_MODES.SINGLE;
@@ -4689,6 +5056,14 @@
   window.addEventListener('beforeunload', () => { try { NET.exitMultiplayer(); } catch (e) {} });
 
   document.getElementById('start-btn').addEventListener('click', startGame);
+  document.getElementById('resume-btn').addEventListener('click', () => setPaused(false));
+  document.getElementById('quit-btn').addEventListener('click', () => {
+    setPaused(false);
+    gameRunning = false;
+    AudioSystem.stopEngine();
+    gameMode = null;
+    showScreen('mode-select-screen');
+  });
   document.getElementById('restart-btn').addEventListener('click', () => {
     if (gameMode === GAME_MODES.MULTI) {
       mpFlushTeardown();
@@ -4700,9 +5075,11 @@
   });
 
   // ---- boot ----
-  buildTankSelect('tank-select');
-  buildTankSelect('mp-tank-select');
-  buildTankSprites();
+  buildTankSprites();   // before the menus: their icons come from the sprites
+  buildTankSelect('tank-select', true);
+  buildTankSelect('mp-tank-select', false);
   buildAtmosphericSprites();
+  fitCanvas();
+  window.addEventListener('resize', fitCanvas);
   requestAnimationFrame(gameLoop);
 })();
