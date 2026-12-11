@@ -40,22 +40,17 @@
       <div id="dmg-panel" class="hud-panel">
         <div class="dp-head">
           <span id="dp-tank-name">TANK</span>
-          <span class="dp-hull"><small>HULL</small><b id="hull-txt">100</b></span>
+          <span class="dp-hull"><small>CREW</small><b id="hull-txt">5/5</b></span>
         </div>
         <div class="hp-track"><div id="hull-bar" class="fill"></div></div>
         <div class="dp-body">
           <div class="dp-sil">
             <img id="dp-sil-img" alt="">
-            <i class="pip" id="pip-gun"></i>
-            <i class="pip" id="pip-turret"></i>
-            <i class="pip" id="pip-ammoRack"></i>
-            <i class="pip" id="pip-engine"></i>
-            <i class="pip" id="pip-fuelTank"></i>
-            <i class="pip trk l" id="pip-tracksL"></i>
-            <i class="pip trk r" id="pip-tracksR"></i>
+            <canvas id="dp-xray" width="56" height="104"></canvas>
           </div>
           <div class="dp-mods">
             <div class="mod"><svg><use href="#i-engine"/></svg><span class="mname">ENGINE</span><div class="mtrack"><div id="engine-bar" class="fill"></div></div><span id="engine-txt" class="mval">100</span></div>
+            <div class="mod"><svg><use href="#i-engine"/></svg><span class="mname">TRANSM.</span><div class="mtrack"><div id="trans-bar" class="fill"></div></div><span id="trans-txt" class="mval">100</span></div>
             <div class="mod"><svg><use href="#i-turret"/></svg><span class="mname">TURRET</span><div class="mtrack"><div id="turret-bar" class="fill"></div></div><span id="turret-txt" class="mval">100</span></div>
             <div class="mod"><svg><use href="#i-gun"/></svg><span class="mname">GUN</span><div class="mtrack"><div id="gun-bar" class="fill"></div></div><span id="gun-txt" class="mval">100</span></div>
             <div class="mod"><svg><use href="#i-tracks"/></svg><span class="mname">TRACKS</span><div class="mtrack"><div id="track-bar" class="fill"></div></div><span id="track-txt" class="mval">100</span></div>
@@ -66,6 +61,7 @@
           <div class="crew" id="dot-gunner" title="Gunner"><svg><use href="#i-crew"/></svg>GNR</div>
           <div class="crew" id="dot-driver" title="Driver"><svg><use href="#i-crew"/></svg>DRV</div>
           <div class="crew" id="dot-loader" title="Loader"><svg><use href="#i-crew"/></svg>LDR</div>
+          <div class="crew" id="dot-radio" title="Radio operator / hull gunner"><svg><use href="#i-crew"/></svg>RDO</div>
         </div>
         <div class="dp-status">
           <span id="st-fire" class="chip chip-fire" style="display:none">ON FIRE</span>
@@ -155,9 +151,9 @@
           <ul class="tips">
             <li>The reticle shows your odds: <b class="t-ok">green</b> penetrates, <b class="t-warn">yellow</b> maybe, <b class="t-bad">red</b> won't.</li>
             <li>Armor is thinnest at the sides and rear. Steep angles ricochet.</li>
-            <li><b>AP</b> pierces armor. <b>HE</b> splashes and wounds crew.</li>
+            <li><b>AP</b> is APHE: it bursts inside after penetrating. Bigger guns carry bigger charges. <b>HE</b> that penetrates kills by overpressure; otherwise it breaks tracks.</li>
             <li>Stop inside a <b>supply depot</b> to restock ammunition.</li>
-            <li>Fires burn the hull down. Press <b>X</b> to put them out.</li>
+            <li>No hit points: aim for <b>ammo racks</b>, fuel, engine and crew. Two crew left is the limit. Emptier racks are safer. Press <b>X</b> to put out fires before ammo cooks off.</li>
           </ul>
         </div>
       </div>

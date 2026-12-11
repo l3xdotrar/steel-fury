@@ -310,26 +310,7 @@ kbd {
   opacity: 0.5;
   filter: grayscale(0.7) brightness(1.15);
 }
-.pip {
-  position: absolute;
-  width: 9px; height: 9px;
-  margin: -4.5px 0 0 -4.5px;
-  border-radius: 50%;
-  background: rgba(233,236,239,0.25);
-  border: 1px solid rgba(0,0,0,0.5);
-  transition: background 0.25s, box-shadow 0.25s;
-}
-.pip.trk { width: 5px; height: 72px; margin: -36px 0 0 -2.5px; border-radius: 3px; }
-#pip-gun { left: 50%; top: 7%; }
-#pip-turret { left: 50%; top: 33%; }
-#pip-ammoRack { left: 50%; top: 52%; }
-#pip-engine { left: 50%; top: 80%; }
-#pip-fuelTank { left: 73%; top: 68%; }
-#pip-tracksL { left: 9%; top: 50%; }
-#pip-tracksR { left: 91%; top: 50%; }
-.pip.warn { background: var(--warn); box-shadow: 0 0 6px rgba(240,180,60,0.7); }
-.pip.crit { background: var(--crit); box-shadow: 0 0 7px rgba(255,90,74,0.8); }
-.pip.dead { background: var(--dead); border-color: var(--crit); box-shadow: 0 0 7px rgba(255,90,74,0.6); }
+#dp-xray { position: absolute; inset: 0; width: 100%; height: 100%; }
 
 .dp-mods { flex: 1; display: flex; flex-direction: column; justify-content: space-between; padding: 2px 0; }
 .mod { display: grid; grid-template-columns: 16px 50px 1fr 26px; align-items: center; gap: 6px; }
@@ -342,7 +323,8 @@ kbd {
 
 .dp-crew {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: 4px;
   margin-top: 10px;
 }

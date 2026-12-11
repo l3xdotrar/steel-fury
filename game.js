@@ -57,26 +57,122 @@
   // ============ TANK TYPES ============
   // `pivot` = peak yaw rate (rad/s) for a neutral-steer turn on the spot.
   // `traverse` = turret traverse (rad/s); heavier turrets swing slower.
+  // gun.filler / gun.heFiller: TNT-equivalent bursting charge (g) of the APHE and HE rounds.
+  // `ammo`: historical stowage split AP / HE. `fuel`: petrol catches fire far more readily than diesel.
   const TANK_TYPES = [
-    { id: 'panzer',  name: 'Panzer IV', speed: 2.6, pivot: 2.00, traverse: 2.6, armor: { front: 50, side: 30, rear: 20, turret: 45 }, gun: { caliber: 75, pen: 95, damage: 580, reload: 5.0, range: 750 }, size: { w: 32, l: 58 }, turretR: 13, barrel: 38 },
-    { id: 'panther', name: 'Panther',   speed: 2.4, pivot: 1.80, traverse: 2.2, armor: { front: 80, side: 50, rear: 40, turret: 70 }, gun: { caliber: 75, pen: 120, damage: 720, reload: 6.5, range: 900 }, size: { w: 40, l: 72 }, turretR: 16, barrel: 54 },
-    { id: 'tiger',   name: 'Tiger I',   speed: 2.0, pivot: 1.55, traverse: 1.8, armor: { front: 100, side: 80, rear: 60, turret: 90 }, gun: { caliber: 88, pen: 145, damage: 920, reload: 7.5, range: 1000 }, size: { w: 44, l: 72 }, turretR: 19, barrel: 54 },
-    { id: 't34',     name: 'T-34-85',   speed: 2.5, pivot: 2.15, traverse: 2.4, armor: { front: 45, side: 40, rear: 30, turret: 55 }, gun: { caliber: 85, pen: 105, damage: 680, reload: 6.0, range: 800 }, size: { w: 34, l: 66 }, turretR: 15, barrel: 46 },
-    { id: 't44',     name: 'T-44',      speed: 2.7, pivot: 2.05, traverse: 2.3, armor: { front: 70, side: 50, rear: 40, turret: 75 }, gun: { caliber: 85, pen: 115, damage: 700, reload: 5.5, range: 850 }, size: { w: 38, l: 64 }, turretR: 16, barrel: 44 },
-    { id: 'is2',     name: 'IS-2',      speed: 2.1, pivot: 1.50, traverse: 1.7, armor: { front: 90, side: 70, rear: 50, turret: 85 }, gun: { caliber: 122, pen: 155, damage: 1100, reload: 9.0, range: 1100 }, size: { w: 36, l: 76 }, turretR: 18, barrel: 68 },
+    { id: 'panzer',  name: 'Panzer IV', speed: 2.6, pivot: 2.00, traverse: 2.6, armor: { front: 50, side: 30, rear: 20, turret: 45 }, gun: { caliber: 75, pen: 95, filler: 29, heFiller: 686, reload: 5.0, range: 750 }, size: { w: 32, l: 58 }, turretR: 13, barrel: 38, ammo: { ap: 48, he: 39 }, fuel: 'petrol' },
+    { id: 'panther', name: 'Panther',   speed: 2.4, pivot: 1.80, traverse: 2.2, armor: { front: 80, side: 50, rear: 40, turret: 70 }, gun: { caliber: 75, pen: 120, filler: 29, heFiller: 725, reload: 6.5, range: 900 }, size: { w: 40, l: 72 }, turretR: 16, barrel: 54, ammo: { ap: 44, he: 35 }, fuel: 'petrol' },
+    { id: 'tiger',   name: 'Tiger I',   speed: 2.0, pivot: 1.55, traverse: 1.8, armor: { front: 100, side: 80, rear: 60, turret: 90 }, gun: { caliber: 88, pen: 145, filler: 109, heFiller: 870, reload: 7.5, range: 1000 }, size: { w: 44, l: 72 }, turretR: 19, barrel: 54, ammo: { ap: 50, he: 42 }, fuel: 'petrol' },
+    { id: 't34',     name: 'T-34-85',   speed: 2.5, pivot: 2.15, traverse: 2.4, armor: { front: 45, side: 40, rear: 30, turret: 55 }, gun: { caliber: 85, pen: 105, filler: 64, heFiller: 741, reload: 6.0, range: 800 }, size: { w: 34, l: 66 }, turretR: 15, barrel: 46, ammo: { ap: 34, he: 26 }, fuel: 'diesel' },
+    { id: 't44',     name: 'T-44',      speed: 2.7, pivot: 2.05, traverse: 2.3, armor: { front: 70, side: 50, rear: 40, turret: 75 }, gun: { caliber: 85, pen: 115, filler: 64, heFiller: 741, reload: 5.5, range: 850 }, size: { w: 38, l: 64 }, turretR: 16, barrel: 44, ammo: { ap: 32, he: 26 }, fuel: 'diesel' },
+    { id: 'is2',     name: 'IS-2',      speed: 2.1, pivot: 1.50, traverse: 1.7, armor: { front: 90, side: 70, rear: 50, turret: 85 }, gun: { caliber: 122, pen: 155, filler: 156, heFiller: 3600, reload: 9.0, range: 1100 }, size: { w: 36, l: 76 }, turretR: 18, barrel: 68, ammo: { ap: 12, he: 16 }, fuel: 'diesel' },
   ];
 
   // ============ AMMO TYPES ============
   const AMMO_TYPES = {
-    AP: { name: 'AP', color: '#ffaa44', splash: 0, penMult: 1.0, crewDmg: 0.6 },
-    HE: { name: 'HE', color: '#ff6633', splash: 60, penMult: 0.35, crewDmg: 2.0 },
+    AP: { name: 'AP', color: '#ffaa44', penMult: 1.0 },
+    HE: { name: 'HE', color: '#ff6633', penMult: 0.35 },
   };
 
-  const CREW_ROLES = ['driver', 'gunner', 'loader', 'commander'];
   const WRECK_TIME = 30;       // seconds a singleplayer wreck stays on the field
-  const FIRE_DPS = 7;          // hull damage per second while burning
   const EXT_COOLDOWN = 20;     // seconds before the extinguisher can be used again
-  const GUN_BROKEN_HP = 25;    // gun part hp below which the gun cannot fire
+
+  // ============ INTERNAL LAYOUTS ============
+  // Crew and module positions modelled on the real vehicles (War Thunder style damage model).
+  // Hull entries: x = fraction of half-length (+1 = bow), y = fraction of half-width (+1 = right),
+  // hx/hy = half-size in the same fractions. Turret entries use fractions of turretR, x along the gun,
+  // and turn with the turret. Crew boxes are a fixed 3.5 px half-size.
+  // Ammo racks fill in listed order and empty last-first: the last rack listed is the ready rack.
+  const hullM = (id, kind, x, y, hx, hy, cap) => ({ id, kind, f: 'hull', x, y, hx, hy, cap });
+  const turM = (id, kind, x, y, hx, hy, cap) => ({ id, kind, f: 'turret', x, y, hx, hy, cap });
+  const TRACKS = [hullM('trackL', 'track', 0, -0.93, 0.95, 0.07), hullM('trackR', 'track', 0, 0.93, 0.95, 0.07)];
+  const LAYOUTS = {
+    // Pz.Kpfw. IV Ausf. H: 5 crew, gearbox in the bow, Maybach HL 120 petrol engine at the rear,
+    // fuel under the fighting compartment, ammo in the hull sponsons, beside the radio operator and on the floor.
+    panzer: [
+      hullM('driver', 'crew', 0.62, -0.45), hullM('radio', 'crew', 0.62, 0.45),
+      turM('gunner', 'crew', 0.15, -0.5), turM('loader', 'crew', 0.15, 0.5), turM('commander', 'crew', -0.6, 0),
+      hullM('transmission', 'transmission', 0.85, 0, 0.1, 0.4),
+      hullM('engine', 'engine', -0.62, 0, 0.25, 0.4),
+      hullM('fuel0', 'fuel', -0.3, -0.5, 0.08, 0.22), hullM('fuel1', 'fuel', -0.3, 0.5, 0.08, 0.22),
+      hullM('ammo0', 'ammo', 0.08, -0.72, 0.22, 0.15, 30), hullM('ammo1', 'ammo', 0.08, 0.72, 0.22, 0.15, 30),
+      hullM('ammo2', 'ammo', 0.38, 0.6, 0.08, 0.18, 15), hullM('ammo3', 'ammo', 0, 0, 0.07, 0.16, 12),
+      turM('breech', 'breech', 0.45, 0, 0.3, 0.22), turM('drive', 'drive', 0.05, -0.85, 0.15, 0.12),
+      ...TRACKS,
+    ],
+    // Panther Ausf. A: 5 crew, gearbox between driver and radio operator, HL 230 petrol engine
+    // flanked by its fuel tanks, ammo in the long side sponsons.
+    panther: [
+      hullM('driver', 'crew', 0.62, -0.45), hullM('radio', 'crew', 0.62, 0.45),
+      turM('gunner', 'crew', 0.2, -0.5), turM('commander', 'crew', -0.5, -0.45), turM('loader', 'crew', 0.1, 0.55),
+      hullM('transmission', 'transmission', 0.68, 0, 0.16, 0.2),
+      hullM('engine', 'engine', -0.62, 0, 0.24, 0.32),
+      hullM('fuel0', 'fuel', -0.62, -0.64, 0.22, 0.14), hullM('fuel1', 'fuel', -0.62, 0.64, 0.22, 0.14),
+      hullM('ammo0', 'ammo', 0.1, -0.74, 0.3, 0.14, 36), hullM('ammo1', 'ammo', 0.1, 0.74, 0.3, 0.14, 36),
+      hullM('ammo2', 'ammo', -0.15, 0.35, 0.07, 0.12, 7),
+      turM('breech', 'breech', 0.45, 0, 0.32, 0.2), turM('drive', 'drive', 0.1, -0.85, 0.15, 0.1),
+      ...TRACKS,
+    ],
+    // Tiger I: 5 crew, gearbox in the bow, HL 230 petrol engine with fuel tanks either side,
+    // ammo in the sponsons, beside the radio operator and under the turret floor.
+    tiger: [
+      hullM('driver', 'crew', 0.62, -0.45), hullM('radio', 'crew', 0.62, 0.45),
+      turM('gunner', 'crew', 0.2, -0.5), turM('commander', 'crew', -0.5, -0.45), turM('loader', 'crew', 0.1, 0.55),
+      hullM('transmission', 'transmission', 0.72, 0, 0.16, 0.2),
+      hullM('engine', 'engine', -0.62, 0, 0.24, 0.3),
+      hullM('fuel0', 'fuel', -0.6, -0.62, 0.24, 0.14), hullM('fuel1', 'fuel', -0.6, 0.62, 0.24, 0.14),
+      hullM('ammo0', 'ammo', 0.08, -0.72, 0.3, 0.15, 32), hullM('ammo1', 'ammo', 0.08, 0.72, 0.3, 0.15, 32),
+      hullM('ammo2', 'ammo', 0.42, 0.12, 0.08, 0.14, 16), hullM('ammo3', 'ammo', -0.2, 0, 0.08, 0.22, 12),
+      turM('breech', 'breech', 0.4, 0, 0.35, 0.22), turM('drive', 'drive', 0.1, -0.85, 0.15, 0.1),
+      ...TRACKS,
+    ],
+    // T-34-85: 5 crew, V-2 diesel and gearbox at the rear, fuel tanks along the hull sides,
+    // ammo boxes on the floor, a wall rack and the turret bustle ready rack.
+    t34: [
+      hullM('driver', 'crew', 0.65, -0.4), hullM('radio', 'crew', 0.65, 0.4),
+      turM('commander', 'crew', -0.35, -0.5), turM('gunner', 'crew', 0.25, -0.5), turM('loader', 'crew', 0.1, 0.5),
+      hullM('engine', 'engine', -0.45, 0, 0.2, 0.35),
+      hullM('transmission', 'transmission', -0.85, 0, 0.1, 0.45),
+      hullM('fuel0', 'fuel', 0.05, -0.76, 0.3, 0.12), hullM('fuel1', 'fuel', 0.05, 0.76, 0.3, 0.12),
+      hullM('ammo0', 'ammo', 0.05, 0, 0.2, 0.35, 36), hullM('ammo1', 'ammo', 0.3, 0.66, 0.1, 0.12, 8),
+      turM('ammo2', 'ammo', -0.78, 0, 0.14, 0.5, 16),
+      turM('breech', 'breech', 0.45, 0, 0.3, 0.2), turM('drive', 'drive', 0.1, -0.85, 0.15, 0.1),
+      ...TRACKS,
+    ],
+    // T-44: 4 crew (no hull gunner), transverse V-44 diesel and gearbox at the rear,
+    // fuel tank and ammo rack in the bow right of the driver.
+    t44: [
+      hullM('driver', 'crew', 0.65, -0.45),
+      turM('commander', 'crew', -0.35, -0.5), turM('gunner', 'crew', 0.25, -0.5), turM('loader', 'crew', 0.1, 0.5),
+      hullM('engine', 'engine', -0.55, 0, 0.14, 0.6),
+      hullM('transmission', 'transmission', -0.86, 0, 0.08, 0.45),
+      hullM('fuel0', 'fuel', 0.62, 0.45, 0.15, 0.28), hullM('fuel1', 'fuel', -0.25, -0.7, 0.12, 0.14),
+      hullM('ammo0', 'ammo', -0.05, 0, 0.12, 0.3, 26), hullM('ammo1', 'ammo', 0.32, 0.55, 0.12, 0.2, 20),
+      turM('ammo2', 'ammo', -0.78, 0, 0.14, 0.45, 12),
+      turM('breech', 'breech', 0.45, 0, 0.3, 0.2), turM('drive', 'drive', 0.1, -0.85, 0.15, 0.1),
+      ...TRACKS,
+    ],
+    // IS-2: 4 crew, driver on the centreline, V-2IS diesel and gearbox at the rear, four internal
+    // fuel tanks, 28 separate-loading rounds: charges along the hull sides, shells in the turret bustle.
+    is2: [
+      hullM('driver', 'crew', 0.64, 0),
+      turM('commander', 'crew', -0.4, -0.5), turM('gunner', 'crew', 0.25, -0.5), turM('loader', 'crew', 0.15, 0.5),
+      hullM('engine', 'engine', -0.5, 0, 0.2, 0.32),
+      hullM('transmission', 'transmission', -0.86, 0, 0.08, 0.45),
+      hullM('fuel0', 'fuel', 0.6, -0.6, 0.12, 0.18), hullM('fuel1', 'fuel', 0.6, 0.6, 0.12, 0.18),
+      hullM('fuel2', 'fuel', -0.45, -0.66, 0.18, 0.13), hullM('fuel3', 'fuel', -0.45, 0.66, 0.18, 0.13),
+      hullM('ammo0', 'ammo', 0.1, -0.72, 0.25, 0.14, 10), hullM('ammo1', 'ammo', 0.1, 0.72, 0.25, 0.14, 10),
+      turM('ammo2', 'ammo', -0.8, 0, 0.14, 0.45, 8),
+      turM('breech', 'breech', 0.38, 0, 0.4, 0.25), turM('drive', 'drive', 0.1, -0.85, 0.15, 0.1),
+      ...TRACKS,
+    ],
+  };
+  const MOD_HP = { engine: 120, transmission: 100, fuel: 60, ammo: 50, breech: 90, drive: 60, track: 80 };
+  const MOD_NAMES = { engine: 'ENGINE', transmission: 'TRANSMISSION', fuel: 'FUEL TANK', ammo: 'AMMO RACK', breech: 'BREECH', drive: 'TURRET DRIVE', track: 'TRACK' };
+  const CREW_NAMES = { driver: 'DRIVER', gunner: 'GUNNER', loader: 'LOADER', commander: 'COMMANDER', radio: 'RADIO OP' };
+  // War Thunder seat order: a lost seat is taken by the radio operator, then commander, then loader.
+  const SEAT_RANK = { driver: 0, gunner: 1, loader: 2, commander: 3, radio: 4 };
+  const CREW_SWAP_TIME = 5;
 
   // ============ ENTITY POOLS ============
   // A single FFA bullet pool. Each shell carries a direct reference to the
@@ -1291,32 +1387,23 @@
     const decalH = t.size.w + 28;
     const decalCanvas = makeCanvas(decalW, decalH);
     const decalCtx = decalCanvas.getContext('2d');
+    const parts = {}, crew = {};
+    for (const m of modsOf(t)) {
+      if (m.kind === 'crew') crew[m.id] = { alive: true, hp: 100 };
+      else parts[m.id] = { hp: MOD_HP[m.kind], maxHp: MOD_HP[m.kind] };
+    }
 
     return {
       type: t, x, y, angle, turretAngle: angle,
       vx: 0, vy: 0, speed: 0, throttle: 0, steering: 0,
       trackL: 0, trackR: 0,
       isPlayer, turretTargetAngle: angle,
-      parts: {
-        hull: { hp: 100, maxHp: 100 },
-        turret: { hp: 80, maxHp: 80 },
-        gun: { hp: 60, maxHp: 60 },
-        engine: { hp: 70, maxHp: 70 },
-        tracks: { hp: 80, maxHp: 80 },
-        ammoRack: { hp: 40, maxHp: 40 },
-        fuelTank: { hp: 50, maxHp: 50 },
-      },
-      crew: {
-        driver: { alive: true, hp: 100 },
-        gunner: { alive: true, hp: 100 },
-        loader: { alive: true, hp: 100 },
-        commander: { alive: true, hp: 100 },
-      },
+      parts, crew, swap: null,
       engineRunning: true, engineDamage: 0, trackDamage: 0,
       gunBroken: false,
-      onFire: false, fireTimer: 0, fireAge: 0, extCd: 0,
+      onFire: false, ammoFire: false, fireTimer: 0, fireAge: 0, extCd: 0,
       wreckT: 0, lastAttacker: null,
-      ammoAP: 30, ammoHE: 12, maxAP: 30, maxHE: 12,
+      ammoAP: t.ammo.ap, ammoHE: t.ammo.he, maxAP: t.ammo.ap, maxHE: t.ammo.he,
       currentAmmo: 'AP', reloading: false, reloadTimer: 0,
       reloadTime: t.gun.reload, alive: true, deathTimer: 0,
       muzzleFlash: 0, recoilOffset: 0,
@@ -1336,23 +1423,63 @@
 
   const { worldToLocal, localToWorld, dirWorldToLocal, dirLocalToWorld, rayOBB, rayCircle, rayAABB } = window.Geom;   // geom.js
 
-  function getTankModules(tank) {
-    const hl = tank.type.size.l / 2;
-    const hw = tank.type.size.w / 2;
-    const tr = tank.type.turretR;
-    return [
-      { name: 'driver',     kind: 'crew', crew: 'driver',    lx:  hl * 0.42, ly: -hw * 0.30, r: 5.5 },
-      { name: 'gunner',     kind: 'crew', crew: 'gunner',    lx:  tr * 0.15, ly: -tr * 0.45, r: 4.5 },
-      { name: 'loader',     kind: 'crew', crew: 'loader',    lx:  tr * 0.15, ly:  tr * 0.45, r: 4.5 },
-      { name: 'commander',  kind: 'crew', crew: 'commander', lx: -tr * 0.45, ly:  0,         r: 4.5 },
-      { name: 'breech',     kind: 'module', part: 'gun',     lx:  tr * 0.65, ly: 0, r: 4.5 },
-      { name: 'turretRing', kind: 'module', part: 'turret',  lx: -tr * 0.20, ly: -tr * 0.25, r: 4.0 },
-      { name: 'ammoRack',   kind: 'ammo',   part: 'ammoRack',lx: -hl * 0.10, ly:  0,         r: 7.0 },
-      { name: 'engine',     kind: 'engine', part: 'engine',  lx: -hl * 0.60, ly:  0,         r: 7.5 },
-      { name: 'fuelTank',   kind: 'module', part: 'fuelTank',lx: -hl * 0.50, ly:  hw * 0.45, r: 5.5 },
-      { name: 'trackL',     kind: 'module', part: 'tracks',  lx:  0,         ly: -hw * 0.92, r: 4.0 },
-      { name: 'trackR',     kind: 'module', part: 'tracks',  lx:  0,         ly:  hw * 0.92, r: 4.0 },
-    ];
+  // Layout resolved to hull-local pixels, once per tank type.
+  const modCache = {};
+  function modsOf(type) {
+    if (modCache[type.id]) return modCache[type.id];
+    const hl = type.size.l / 2, hw = type.size.w / 2, tr = type.turretR;
+    return (modCache[type.id] = LAYOUTS[type.id].map(m => {
+      const sx = m.f === 'turret' ? tr : hl, sy = m.f === 'turret' ? tr : hw;
+      const crew = m.kind === 'crew';
+      return Object.assign({}, m, { x: m.x * sx, y: m.y * sy, hx: crew ? 3.5 : m.hx * sx, hy: crew ? 3.5 : m.hy * sy });
+    }));
+  }
+
+  // Modules for the current turret angle; turret modules carry their rotation (`rot`).
+  function placedMods(tank) {
+    const rel = tank.turretAngle - tank.angle, c = Math.cos(rel), s = Math.sin(rel);
+    return modsOf(tank.type).map(m => m.f === 'turret'
+      ? Object.assign({}, m, { x: m.x * c - m.y * s, y: m.x * s + m.y * c, rot: rel })
+      : Object.assign({}, m, { rot: 0 }));
+  }
+
+  // Distance along a hull-local ray to a module's box: -1 on a miss, 0 if the ray starts inside.
+  function rayMod(ox, oy, dx, dy, m) {
+    const c = Math.cos(m.rot), s = Math.sin(m.rot);
+    const rx = ox - m.x, ry = oy - m.y;
+    const p = [rx * c + ry * s, -rx * s + ry * c], q = [dx * c + dy * s, -dx * s + dy * c], h = [m.hx, m.hy];
+    let t0 = -Infinity, t1 = Infinity;
+    for (let i = 0; i < 2; i++) {
+      if (Math.abs(q[i]) < 1e-9) { if (Math.abs(p[i]) > h[i]) return -1; continue; }
+      let a = (-h[i] - p[i]) / q[i], b = (h[i] - p[i]) / q[i];
+      if (a > b) { const tmp = a; a = b; b = tmp; }
+      t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+    }
+    return t0 > t1 || t1 < 0 ? -1 : Math.max(0, t0);
+  }
+
+  // Distance from a point inside the hull box to its wall along a direction.
+  function hullExit(ox, oy, dx, dy, hl, hw) {
+    let t = Infinity;
+    if (dx > 1e-6) t = Math.min(t, (hl - ox) / dx); else if (dx < -1e-6) t = Math.min(t, (-hl - ox) / dx);
+    if (dy > 1e-6) t = Math.min(t, (hw - oy) / dy); else if (dy < -1e-6) t = Math.min(t, (-hw - oy) / dy);
+    return isFinite(t) && t > 0 ? t : 0;
+  }
+
+  const frac = p => Math.max(0, p.hp / p.maxHp);
+  const crewAlive = t => Object.values(t.crew).filter(c => c.alive).length;
+  const crewFrac = t => crewAlive(t) / Object.keys(t.crew).length;
+
+  // Rounds in one rack, derived from the ammo count: racks fill in listed order.
+  function rackRounds(tank, m) {
+    let left = tank.ammoAP + tank.ammoHE;
+    for (const r of modsOf(tank.type)) {
+      if (r.kind !== 'ammo') continue;
+      const n = Math.min(left, r.cap);
+      if (r.id === m.id) return n;
+      left -= n;
+    }
+    return 0;
   }
 
   // ============================================================
@@ -1395,10 +1522,9 @@
       maxRange: tank.type.gun.range,
       basePen: tank.type.gun.pen * ammo.penMult,
       pen: tank.type.gun.pen * ammo.penMult,
-      damage: tank.type.gun.damage * (ammo.name === 'AP' ? 1.0 : 0.75),
-      splashRadius: ammo.splash * tank.type.gun.caliber * 0.008,
-      splashDamage: ammo.name === 'HE' ? tank.type.gun.damage * 0.30 : 0,
-      crewDmg: ammo.crewDmg,
+      filler: ammo.name === 'HE' ? tank.type.gun.heFiller : tank.type.gun.filler,
+      splashRadius: ammo.name === 'HE' ? 19 * Math.cbrt(tank.type.gun.heFiller / 100) : 0,
+      splashDamage: ammo.name === 'HE' ? 30 + tank.type.gun.heFiller * 0.05 : 0,
       life: tank.type.gun.range / speed,
       color: ammo.color,
       trail: [],
@@ -1641,21 +1767,13 @@
     } else {
       AudioSystem.playHit(false, hit.x, hit.y);
 
-      if (b.ammo === 'AP' && b.caliber >= 75) {
-        for (const role of CREW_ROLES) {
-          if (tank.crew[role].alive && Math.random() < 0.06) {
-            tank.crew[role].hp -= 30;
-            if (tank.crew[role].hp <= 0) killCrew(tank, role);
-          }
-        }
-      }
-
-      if (hit.zone === 'side' && Math.abs(hit.localY) > tank.type.size.w * 0.35) {
-        tank.parts.tracks.hp = Math.max(0, tank.parts.tracks.hp - b.damage * 0.06);
+      // A side hit that fails to penetrate still lands on the running gear.
+      if (hit.zone === 'side') {
+        hitModule(tank, { id: hit.localY < 0 ? 'trackL' : 'trackR', kind: 'track' }, 30 * b.caliber / 75, 'frag');
       }
 
       if (b.ammo === 'HE' && b.splashDamage > 0) {
-        applySplashDamage(tank, b.splashDamage);
+        applySplashDamage(tank, b.splashDamage, hit.x, hit.y);
         createExplosion(hit.x, hit.y, b.splashRadius * 1.5);
         heBlast(b, hit.x, hit.y, tank);
       }
@@ -1691,7 +1809,6 @@
     b.vy -= 2 * dot * hit.ny;
 
     b.pen *= 0.75;
-    b.damage *= 0.6;
 
     b.x = hit.x + hit.nx * 3;
     b.y = hit.y + hit.ny * 3;
@@ -1717,92 +1834,104 @@
     damageNumbers.push({ x: hit.x, y: hit.y - 15, text: 'RICOCHET', life: 0.8, color: '#ffcc44', vy: -30 });
   }
 
-  function applyPenetration(tank, b, hit, effectivePen, effectiveArmor) {
-    const hl = tank.type.size.l / 2;
-    const hw = tank.type.size.w / 2;
-    const modules = getTankModules(tank);
+  // Evenly random directions within +-half of a heading.
+  const coneAngles = (c, half, n) => Array.from({ length: n }, () => c + (Math.random() * 2 - 1) * half);
 
+  // Player hit analysis (an x-ray inset like War Thunder's hit camera).
+  let hitCam = null;
+  function xrayLine(xr, ox, oy, dx, dy, len, col) {
+    if (xr) xr.segs.push([ox, oy, ox + dx * len, oy + dy * len, col]);
+  }
+
+  // Fragments from one point: each flies `len` px (or to the hull wall) and hurts the first
+  // three internals it meets, losing strength with each. Tracks sit outside the hull and are skipped.
+  function spray(tank, mods, ox, oy, angles, len, dmg, xr) {
+    const hl = tank.type.size.l / 2, hw = tank.type.size.w / 2;
+    for (const a of angles) {
+      const dx = Math.cos(a), dy = Math.sin(a);
+      const reach = Math.min(len, hullExit(ox, oy, dx, dy, hl, hw));
+      const hits = [];
+      for (const m of mods) {
+        if (m.kind === 'track') continue;
+        const t = rayMod(ox, oy, dx, dy, m);
+        if (t >= 0 && t <= reach) hits.push([t, m]);
+      }
+      hits.sort((p, q) => p[0] - q[0]);
+      for (let i = 0; i < Math.min(3, hits.length) && tank.alive; i++) hitModule(tank, hits[i][1], dmg * [1, 0.6, 0.3][i], 'frag');
+      xrayLine(xr, ox, oy, dx, dy, hits.length > 2 ? hits[2][0] : reach, 'rgba(255,214,120,0.55)');
+    }
+  }
+
+  // What happens behind the plate:
+  //   1. spall: a cone of armor fragments that grows with calibre;
+  //   2. the round itself wrecks every module on its path until its leftover penetration runs out;
+  //   3. APHE arms on plates of 15 mm or more and bursts 1.2 m later (HE bursts on the plate):
+  //      overpressure (crew only) for charges of 50 g TNT and up, then fragments in every direction, mostly forward;
+  //   4. an unarmed or late-fused round that keeps enough penetration leaves through the far wall.
+  // Returns true when the shell carries on through the tank.
+  function applyPenetration(tank, b, hit, effectivePen, effectiveArmor) {
+    const hl = tank.type.size.l / 2, hw = tank.type.size.w / 2;
+    const mods = placedMods(tank);
     const vlen = Math.hypot(b.vx, b.vy) || 1;
     const dxw = b.vx / vlen, dyw = b.vy / vlen;
-    const dLocal = dirWorldToLocal(dxw, dyw, tank.angle);
+    const d = dirWorldToLocal(dxw, dyw, tank.angle);
+    const ex = hit.localX, ey = hit.localY;
+    const k = b.caliber / 75;
+    const heading = Math.atan2(d.y, d.x);
+    const exitT = hullExit(ex, ey, d.x, d.y, hl, hw);
+    tank.fragRolled = new Set();
+    const xr = b.ownerTank && b.ownerTank === player ? (hitCam = { tank, mods, segs: [], t0: gameTime }) : null;
 
-    const entryX = hit.localX, entryY = hit.localY;
-
-    tank.parts.hull.hp = Math.max(0, tank.parts.hull.hp - b.damage * 0.08);
-    checkTankDestruction(tank);
+    spray(tank, mods, ex, ey, coneAngles(heading, 0.35, Math.round(4 + 6 * k)), 30 * k, 22 * Math.pow(k, 1.4), xr);
     if (!tank.alive) return false;
 
-    const pathHits = [];
-    for (const m of modules) {
-      const ox = m.lx - entryX, oy = m.ly - entryY;
-      const pb = ox * dLocal.x + oy * dLocal.y;
-      const pc = ox * ox + oy * oy - m.r * m.r;
-      const disc = pb * pb - pc;
-      if (disc < 0) continue;
-      const sq = Math.sqrt(disc);
-      let t = -pb - sq;
-      if (t < 0) t = -pb + sq;
-      if (t < 0) continue;
-      pathHits.push({ m, t });
+    const fuse = b.ammo === 'HE' ? 2 : (b.filler && effectiveArmor >= 15 ? 1.2 * PX_PER_M : Infinity);
+    const path = [];
+    for (const m of mods) {
+      const t = rayMod(ex, ey, d.x, d.y, m);
+      if (t >= 0 && t < Math.min(exitT, fuse)) path.push([t, m]);
     }
-    pathHits.sort((a, c) => a.t - c.t);
+    path.sort((p, q) => p[0] - q[0]);
+    let residual = effectivePen - effectiveArmor;
+    let endT = Math.min(exitT, fuse);
+    for (const [t, m] of path) {
+      hitModule(tank, m, 180 * k, 'shell');
+      if (!tank.alive) return false;
+      residual -= m.kind === 'crew' ? 3 : 12;
+      if (residual <= 0) { endT = t; break; }
+    }
+    xrayLine(xr, ex, ey, d.x, d.y, endT, '#ff7a2a');
 
-    let residualPen = Math.max(0, effectivePen - effectiveArmor);
-
-    for (const ph of pathHits) {
-      if (residualPen <= 0) break;
-      if (!tank.alive) break;
-      const m = ph.m;
-
-      if (m.kind === 'crew') {
-        if (Math.random() < 0.80) killCrew(tank, m.crew);
-        residualPen -= 4;
-      } else if (m.kind === 'ammo') {
-        damagePart(tank, 'ammoRack', b.damage * 0.55);
-        if (!tank.alive) return false;
-        if (Math.random() < 0.22) {
-          destroyTank(tank, 'AMMO RACK DETONATION');
-          return false;
+    if (fuse < Infinity && endT < exitT) {
+      const bx = ex + d.x * endT, by = ey + d.y * endT, g = b.filler;
+      const w = localToWorld(bx, by, tank.x, tank.y, tank.angle);
+      createExplosion(w.x, w.y, 10 + Math.cbrt(g) * 3);
+      if (xr) xr.burst = [bx, by];
+      const rOp = 1.3 * PX_PER_M * Math.cbrt(g / 30);
+      if (g >= 50) {   // overpressure kills crew; it does not set off ammunition
+        for (const m of mods) {
+          if (m.kind !== 'crew') continue;
+          const dist = Math.hypot(m.x - bx, m.y - by);
+          if (dist < rOp) hitModule(tank, m, 220 * (1 - dist / rOp), 'burst');
+          if (!tank.alive) return false;
         }
-        residualPen -= 25;
-      } else if (m.kind === 'engine') {
-        damagePart(tank, 'engine', b.damage * 0.60);
-        if (!tank.alive) return false;
-        if (Math.random() < 0.25) igniteTank(tank, 6 + Math.random() * 4);
-        residualPen -= 22;
-      } else {
-        damagePart(tank, m.part, b.damage * 0.50);
-        if (!tank.alive) return false;
-        if (m.part === 'fuelTank' && Math.random() < 0.35) igniteTank(tank, 8 + Math.random() * 4);
-        residualPen -= 12;
       }
+      const n = Math.min(60, Math.round(10 + g * 0.22)), fwd = Math.round(n * 0.6);
+      spray(tank, mods, bx, by, coneAngles(heading, 1.2, fwd).concat(coneAngles(heading, Math.PI, n - fwd)),
+        3 * PX_PER_M * Math.cbrt(g / 30), 60, xr);
+      return false;
     }
 
-    if (!tank.alive) return false;
-
-    let exitT = Infinity;
-    if (dLocal.x > 1e-6) exitT = Math.min(exitT, (hl - entryX) / dLocal.x);
-    else if (dLocal.x < -1e-6) exitT = Math.min(exitT, (-hl - entryX) / dLocal.x);
-    if (dLocal.y > 1e-6) exitT = Math.min(exitT, (hw - entryY) / dLocal.y);
-    else if (dLocal.y < -1e-6) exitT = Math.min(exitT, (-hw - entryY) / dLocal.y);
-    if (!isFinite(exitT) || exitT < 0) exitT = 0;
-
-    if (exitT > 5 && residualPen > 0) {
-      const ex = entryX + dLocal.x * exitT;
-      const ey = entryY + dLocal.y * exitT;
-
-      let exitArmor = 0;
-      if (Math.abs(ex - hl) < 0.6) exitArmor = tank.type.armor.front;
-      else if (Math.abs(ex + hl) < 0.6) exitArmor = tank.type.armor.rear;
-      else exitArmor = tank.type.armor.side;
-
-      if (residualPen > exitArmor * 1.5) {
-        const world = localToWorld(ex, ey, tank.x, tank.y, tank.angle);
+    if (endT >= exitT && residual > 0 && exitT > 5) {
+      const lx = ex + d.x * exitT, ly = ey + d.y * exitT;
+      const exitArmor = Math.abs(lx - hl) < 0.6 ? tank.type.armor.front
+        : Math.abs(lx + hl) < 0.6 ? tank.type.armor.rear : tank.type.armor.side;
+      if (residual > exitArmor * 1.5) {
+        const world = localToWorld(lx, ly, tank.x, tank.y, tank.angle);
         b.x = world.x + dxw * 5;
         b.y = world.y + dyw * 5;
         b.prevX = b.x; b.prevY = b.y;
-        b.pen = residualPen * 0.6;
-        b.damage *= 0.5;
+        b.pen = residual * 0.6;
         b.trail = [];
         b.overPen++;
         if (b.overPen > 3) b.life = 0;
@@ -1812,17 +1941,52 @@
     return false;
   }
 
-  function applySplashDamage(tank, dmg) {
-    if (!tank.alive || dmg < 5) return;
-    for (const role of CREW_ROLES) {
-      if (tank.crew[role].alive && Math.random() < 0.35) {
-        tank.crew[role].hp -= dmg * 0.5;
-        if (tank.crew[role].hp <= 0) killCrew(tank, role);
-      }
+  // One hit on a module or crew member. src: 'shell' (the round itself), 'burst' (explosive
+  // filler / overpressure) or 'frag' (spall, fragments, blast on the running gear).
+  function hitModule(tank, m, dmg, src) {
+    if (!tank.alive) return;
+    if (m.kind === 'crew') {
+      const c = tank.crew[m.id];
+      if (!c.alive) return;
+      c.hp -= src === 'shell' ? 999 : dmg;
+      if (c.hp <= 0) killCrew(tank, m.id);
+      return;
     }
-    tank.parts.tracks.hp = Math.max(0, tank.parts.tracks.hp - dmg * 0.30);
-    tank.parts.hull.hp = Math.max(0, tank.parts.hull.hp - dmg * 0.10);
-    checkTankDestruction(tank);
+    const p = tank.parts[m.id];
+    const wasUp = p.hp > 0;
+    if (!wasUp && m.kind === 'fuel') return;   // a destroyed fuel tank is empty: no more fires
+    p.hp = Math.max(0, p.hp - dmg);
+    const big = src !== 'frag';
+    const petrol = tank.type.fuel === 'petrol';
+    if (wasUp && p.hp <= 0) tankNote(tank, MOD_NAMES[m.kind] + ' DESTROYED', '#ffaa00');
+    if (m.kind === 'ammo') {
+      const n = rackRounds(tank, m);
+      if (!n) return;   // an empty rack cannot detonate
+      const fill = n / m.cap;
+      // Fragments get one roll per rack per penetration, however many strike it.
+      if (!big) { if (tank.fragRolled.has(m.id)) return; tank.fragRolled.add(m.id); }
+      if (Math.random() < (big ? 0.05 + 0.35 * fill : 0.02 + 0.08 * fill)) { destroyTank(tank, 'AMMO RACK DETONATION'); return; }
+      if (Math.random() < (big ? 0.35 : 0.12)) igniteTank(tank, 12, true);
+    } else if (m.kind === 'fuel') {
+      if (p.hp <= 0 && big && petrol && Math.random() < 0.15) { destroyTank(tank, 'FUEL VAPOUR EXPLOSION'); return; }
+      if (Math.random() < (petrol ? 1 : 0.3) * (big ? 0.55 : 0.2)) igniteTank(tank, 10);
+    } else if (m.kind === 'engine') {
+      if (Math.random() < (petrol ? 1 : 0.45) * (wasUp && p.hp <= 0 ? 0.6 : 0.12)) igniteTank(tank, 8);
+    }
+  }
+
+  function tankNote(tank, text, color) {
+    damageNumbers.push({
+      x: tank.x + (Math.random() - 0.5) * 24, y: tank.y + (Math.random() - 0.5) * 16,
+      text, life: 1.4, color, vy: -28,
+    });
+  }
+
+  // HE that does not penetrate: the blast only wrecks the track on the near side.
+  function applySplashDamage(tank, dmg, x, y) {
+    if (!tank.alive || dmg < 5) return;
+    const l = worldToLocal(x, y, tank.x, tank.y, tank.angle);
+    hitModule(tank, { id: l.y < 0 ? 'trackL' : 'trackR', kind: 'track' }, dmg * 0.8, 'frag');
   }
 
   // HE blast: hurts every valid target near the burst, falling off with distance.
@@ -1834,18 +1998,43 @@
       const d = Math.max(0, Math.hypot(t.x - x, t.y - y) - t.type.size.w / 2);
       if (d >= R) continue;
       if (b.ownerTank && b.ownerTank !== t) t.lastAttacker = b.ownerTank;
-      applySplashDamage(t, b.splashDamage * (1 - d / R));
+      applySplashDamage(t, b.splashDamage * (1 - d / R), x, y);
     }
   }
 
+  // War Thunder rule: a tank with fewer than two crew left is knocked out.
   function checkTankDestruction(tank) {
-    if (!tank.alive) return;
-    if (tank.parts.hull.hp <= 0) destroyTank(tank, 'HULL BREACH');
+    if (tank.alive && crewAlive(tank) < 2) destroyTank(tank, 'CREW KNOCKED OUT');
+  }
+
+  // Lost driver / gunner / loader / commander seats are refilled from lower-priority crew.
+  function updateCrewSwap(tank, dt) {
+    const C = tank.crew;
+    if (tank.swap) {
+      tank.swap.t -= dt;
+      if (tank.swap.t > 0) return;
+      const { seat, from } = tank.swap;
+      tank.swap = null;
+      if (C[from].alive && !C[seat].alive) {
+        C[seat].alive = true; C[seat].hp = C[from].hp;
+        C[from].alive = false; C[from].hp = 0;
+        tankNote(tank, `${CREW_NAMES[from]} TAKES ${CREW_NAMES[seat]} SEAT`, '#9fd3ff');
+      }
+      return;
+    }
+    const seats = Object.keys(C).sort((a, b) => SEAT_RANK[a] - SEAT_RANK[b]);
+    const vacant = seats.find(s => !C[s].alive && s !== 'radio');
+    if (!vacant) return;
+    const donor = seats.slice().reverse().find(s => C[s].alive && SEAT_RANK[s] > SEAT_RANK[vacant]);
+    if (donor) tank.swap = { seat: vacant, from: donor, t: CREW_SWAP_TIME };
   }
 
   // Fires burn for `secs`; the crew can put one out with the extinguisher (X).
-  function igniteTank(tank, secs) {
-    if (tank.onFire || !tank.alive) return;
+  // `ammo`: burning propellant, which can cook off the remaining ammunition.
+  function igniteTank(tank, secs, ammo) {
+    if (!tank.alive) return;
+    if (ammo) tank.ammoFire = true;
+    if (tank.onFire) return;
     tank.onFire = true;
     tank.fireTimer = secs;
     tank.fireAge = 0;
@@ -1855,6 +2044,7 @@
   function extinguish(tank) {
     if (!tank.onFire || tank.extCd > 0 || !tank.alive) return;
     tank.onFire = false;
+    tank.ammoFire = false;
     tank.extCd = EXT_COOLDOWN;
     if (tank === player) { hitBanner('FIRE EXTINGUISHED', '#9fe8ff'); AudioSystem.playExtinguish(); }
   }
@@ -1865,13 +2055,14 @@
     tank.deathTimer = 2;
     tank.wreckT = WRECK_TIME;
     tank.onFire = false;
+    tank.ammoFire = false;
     if (tank === player) AudioSystem.stopEngine();
     const killer = tank.lastAttacker;
     if (killer && killer !== tank) {
       if (killer === player) hitBanner(HIT_TEXT.kill[0], HIT_TEXT.kill[1], true);
       if (isMpHost()) netFx({ k: 'hit', o: killer.netId, r: 'kill' });
     }
-    if (cause === 'AMMO RACK DETONATION') {
+    if (/AMMO|FUEL/.test(cause)) {
       AudioSystem.playAmmoDetonation(tank.x, tank.y);
       createExplosion(tank.x, tank.y, 250);
       createExplosion(tank.x + 15, tank.y - 10, 150);
@@ -1885,39 +2076,16 @@
     if (gameMode === GAME_MODES.MULTI) mpRegisterDeath(tank, cause);
   }
 
-  function damagePart(tank, part, dmg) {
-    const p = tank.parts[part];
-    if (!p) return;
-    const actualDmg = dmg * 0.4;
-    const wasUp = p.hp > 0;
-    p.hp = Math.max(0, p.hp - actualDmg);
-    if (wasUp && p.hp <= 0 && (part === 'engine' || part === 'fuelTank')) igniteTank(tank, part === 'engine' ? 8 : 10);
-    if (part !== 'hull') tank.parts.hull.hp = Math.max(0, tank.parts.hull.hp - actualDmg * 0.3);
-    if (part === 'gun') {
-      if (p.hp < GUN_BROKEN_HP) tank.gunBroken = true;
-    }
-    if (part === 'ammoRack' && p.hp < 20 && Math.random() < 0.25) {
-      destroyTank(tank, 'AMMO RACK DETONATION');
-    }
-    damageNumbers.push({
-      x: tank.x + (Math.random() - 0.5) * 20,
-      y: tank.y + (Math.random() - 0.5) * 20,
-      text: `${part.toUpperCase()} -${Math.round(actualDmg)}`,
-      life: 1.0, color: '#ffaa00', vy: -30
-    });
-    checkTankDestruction(tank);
-  }
-
   function killCrew(tank, role) {
     if (!tank.crew[role].alive) return;
     tank.crew[role].alive = false;
     tank.crew[role].hp = 0;
     damageNumbers.push({
       x: tank.x + (Math.random() - 0.5) * 20, y: tank.y,
-      text: `${role.toUpperCase()} KIA`, life: 1.5, color: '#ff4444', vy: -25
+      text: `${CREW_NAMES[role]} KNOCKED OUT`, life: 1.5, color: '#ff4444', vy: -25
     });
     if (tank.isPlayer) AudioSystem.playCrewDeath();
-    if (tank.alive && CREW_ROLES.every(r => !tank.crew[r].alive)) destroyTank(tank, 'CREW KNOCKED OUT');
+    checkTankDestruction(tank);
     for (let i = 0; i < 5; i++) {
       pushParticle({
         x: tank.x + (Math.random() - 0.5) * 15,
@@ -2083,15 +2251,18 @@
   function updateTankPhysics(tank, dt) {
     if (!tank.alive) return;
 
-    // ---- condition modifiers ----
-    // Derived from part hp every tick: several hits (side hits, HE splash) lower hp directly.
-    tank.engineDamage = 1 - tank.parts.engine.hp / tank.parts.engine.maxHp;
-    tank.trackDamage = 1 - tank.parts.tracks.hp / tank.parts.tracks.maxHp;
-    const tracksOut = tank.parts.tracks.hp <= 0;   // a thrown track immobilises the tank
-    let enginePower = tank.type.speed * (1 - tank.engineDamage * 0.75);
-    if (!tank.crew.driver.alive) enginePower *= 0.15;
-    let trackMult = tracksOut ? 0 : 1 - tank.trackDamage * 0.85;
-    if (!tank.crew.driver.alive) trackMult *= 0.2;
+    updateCrewSwap(tank, dt);
+
+    // ---- condition modifiers, derived from module and crew state every tick ----
+    const P = tank.parts, C = tank.crew;
+    const drivetrain = Math.min(frac(P.engine), frac(P.transmission));
+    tank.engineDamage = 1 - frac(P.engine);
+    tank.trackDamage = 1 - Math.min(frac(P.trackL), frac(P.trackR));
+    // A broken track, a dead engine or transmission, or no driver immobilises the tank.
+    const tracksOut = P.trackL.hp <= 0 || P.trackR.hp <= 0;
+    const stalled = drivetrain <= 0 || !C.driver.alive;
+    const enginePower = stalled ? 0 : tank.type.speed * (0.35 + 0.65 * drivetrain);
+    const trackMult = tracksOut ? 0 : 1 - tank.trackDamage * 0.6;
 
     const maxTrackSpeed = enginePower * 60 * trackMult;
     const gauge = tank.type.size.w * 0.85;   // track centreline spacing
@@ -2127,7 +2298,7 @@
     let angVel = (tank.trackL - tank.trackR) / gauge;
     const maxAng = tank.type.pivot
                 * (tracksOut ? 0 : 1 - tank.trackDamage * 0.7)
-                * (tank.crew.driver.alive ? 1 : 0.25);
+                * (stalled ? 0 : 1);
     if (angVel >  maxAng) angVel =  maxAng;
     if (angVel < -maxAng) angVel = -maxAng;
 
@@ -2145,11 +2316,12 @@
     resolveTankObstacleCollisions(tank);
     resolveTankObstacleCollisions(tank);
 
-    // Crew penalties are derived from crew state, so reviving crew removes them.
-    tank.reloadTime = tank.type.gun.reload * (tank.crew.loader.alive ? 1 : 2.5);
-    // A damaged turret ring traverses slower (down to 35 %).
-    const ring = 0.35 + 0.65 * (tank.parts.turret.hp / tank.parts.turret.maxHp);
-    const turretSpeed = tank.type.traverse * ring * (tank.crew.gunner.alive ? 1 : 0.105);
+    // No gunner or a destroyed breech: the gun is out. A damaged breech loads slower.
+    tank.gunBroken = P.breech.hp <= 0 || !C.gunner.alive;
+    tank.reloadTime = tank.type.gun.reload * (C.loader.alive ? 1 : 2.5) * (1 + (1 - frac(P.breech)) * 0.5);
+    // A damaged turret drive traverses slower (down to 35 %); destroyed, or no gunner, it is jammed.
+    const ring = P.drive.hp <= 0 ? 0 : 0.35 + 0.65 * frac(P.drive);
+    const turretSpeed = tank.type.traverse * ring * (C.gunner.alive ? 1 : 0);
     if (tank.turretTargetAngle !== undefined) {
       let tDiff = tank.turretTargetAngle - tank.turretAngle;
       while (tDiff > Math.PI) tDiff -= Math.PI * 2;
@@ -2183,7 +2355,7 @@
     if (tank.onFire) {
       tank.fireTimer -= dt;
       tank.fireAge += dt;
-      tank.parts.hull.hp -= dt * FIRE_DPS;
+      P.engine.hp = Math.max(0, P.engine.hp - dt * 3);
       if (Math.random() < 0.5) {
         pushParticle({
           x: tank.x + (Math.random() - 0.5) * 22,
@@ -2206,14 +2378,15 @@
           type: 'smoke', drag: 1.0
         });
       }
-      for (const role of CREW_ROLES) {
-        if (tank.crew[role].alive && Math.random() < dt * 0.2) {
-          tank.crew[role].hp -= 12;
-          if (tank.crew[role].hp <= 0) killCrew(tank, role);
+      for (const role in C) {
+        if (C[role].alive && Math.random() < dt * 0.25) {
+          C[role].hp -= 12;
+          if (C[role].hp <= 0) killCrew(tank, role);
         }
       }
-      if (tank.fireTimer <= 0) tank.onFire = false;
-      if (tank.parts.hull.hp <= 0) destroyTank(tank, 'FIRE');
+      // Burning propellant cooks off the remaining ammunition unless the fire is put out.
+      if (tank.alive && tank.ammoFire && tank.ammoAP + tank.ammoHE > 0 && Math.random() < dt * 0.12) destroyTank(tank, 'AMMO COOK-OFF');
+      if (tank.fireTimer <= 0) { tank.onFire = false; tank.ammoFire = false; }
     }
 
     // damaged engine smoke
@@ -2529,7 +2702,7 @@
     const dist = Math.hypot(dx, dy) || 1;
     const angTo = Math.atan2(dy, dx);
     const los = dist < 1600 && hasLineOfSight(tank.x, tank.y, player.x, player.y);
-    const hullFrac = tank.parts.hull.hp / tank.parts.hull.maxHp;
+    const hullFrac = crewFrac(tank);   // crew left: the AI's sense of how hurt it is
     const canPen = tank.type.gun.pen >= player.type.armor.front * 1.05;
 
     const sighted = los && dist < AI_SIGHT;
@@ -2806,11 +2979,10 @@
         tank.crew[role].hp = 100;
         damageNumbers.push({
           x: tank.x, y: tank.y - 20,
-          text: `${role.toUpperCase()} RECOVERED`, life: 1.5, color: '#66ff66', vy: -25
+          text: `${CREW_NAMES[role]} RECOVERED`, life: 1.5, color: '#66ff66', vy: -25
         });
       }
     }
-    tank.gunBroken = tank.parts.gun.hp < GUN_BROKEN_HP;   // a repaired breech works again
 
     // repair sparks
     if (totalRepaired > 0.4 && Math.random() < 0.5) {
@@ -3250,7 +3422,7 @@
     // ================= HEALTH BAR =================
     if (!t.isPlayer) {
       const barW = 40, barH = 4;
-      const hppct = Math.max(0, t.parts.hull.hp / t.parts.hull.maxHp);
+      const hppct = crewFrac(t);   // WT has no hit points: the bar shows crew left
 
       ctx.fillStyle = 'rgba(0,0,0,0.65)';
       roundRect(ctx, ssx - barW / 2 - 1, ssy - 40, barW + 2, barH + 2, 2);
@@ -3668,11 +3840,15 @@
           ? [`FIRE! EXTINGUISHER READY IN ${Math.ceil(player.extCd)}s`, '#ff8a3c']
           : ['FIRE! PRESS X TO EXTINGUISH', blink ? '#ff8a3c' : '#ffd0a0']);
       }
-      if (player.parts.tracks.hp <= 0) warn.push(['TRACKS DESTROYED - HOLD F TO REPAIR', '#ff4d4d']);
-      if (player.gunBroken) warn.push(['GUN DESTROYED - HOLD F (STOPPED) TO REPAIR', '#ff4d4d']);
+      const P = player.parts, C = player.crew;
+      if (P.trackL.hp <= 0 || P.trackR.hp <= 0) warn.push(['TRACK DESTROYED - HOLD F TO REPAIR', '#ff4d4d']);
+      if (P.engine.hp <= 0 || P.transmission.hp <= 0) warn.push([(P.engine.hp <= 0 ? 'ENGINE' : 'TRANSMISSION') + ' DESTROYED - HOLD F TO REPAIR', '#ff4d4d']);
+      if (P.breech.hp <= 0) warn.push(['BREECH DESTROYED - HOLD F (STOPPED) TO REPAIR', '#ff4d4d']);
+      if (P.drive.hp <= 0) warn.push(['TURRET DRIVE DESTROYED', '#ff4d4d']);
+      for (const s of ['driver', 'gunner']) if (!C[s].alive) warn.push([`${CREW_NAMES[s]} DOWN` + (player.swap && player.swap.seat === s ? ` - ${CREW_NAMES[player.swap.from]} TAKING OVER` : ''), '#ff4d4d']);
       if (player.ammoAP + player.ammoHE === 0) warn.push(['OUT OF AMMO - FIND A SUPPLY DEPOT', '#ffc93c']);
-      const crewDead = CREW_ROLES.filter(r => !player.crew[r].alive).length;
-      if (crewDead >= 2) warn.push([`${crewDead} CREW DOWN - HOLD F TO TREAT`, '#ff4d4d']);
+      const crewDead = Object.keys(C).length - crewAlive(player);
+      if (crewDead >= 2) warn.push([`${crewDead} CREW DOWN - ` + (crewAlive(player) <= 2 ? 'ONE MORE LOSS AND THE TANK IS LOST' : 'HOLD F TO TREAT'), '#ff4d4d']);
       warn.forEach((w, i) => outlinedText(w[0], W / 2, H - 150 - i * 20, w[1], 'bold 15px "Barlow Condensed", sans-serif'));
     }
     ctx.restore();
@@ -3854,8 +4030,8 @@
     const spot = clearSpotNear(clamp(ssx, 80, MAP_W - 80), clamp(ssy, 80, MAP_H - 80), 45);
     const enemy = createTank(type, spot.x, spot.y, Math.atan2(player.y - spot.y, player.x - spot.x), false);
     enemy.name = type.name;
-    enemy.ammoAP = 20 + Math.floor(type.gun.reload * 4);
-    enemy.ammoHE = 8  + Math.floor(type.gun.reload * 2);
+    enemy.ammoAP = Math.ceil(enemy.maxAP * 0.7);   // part-loaded, so their racks are not all full
+    enemy.ammoHE = Math.ceil(enemy.maxHE * 0.7);
     enemies.push(enemy);
   }
 
@@ -3889,14 +4065,8 @@
         player.ammoAP = Math.min(player.maxAP, player.ammoAP + 8);
         player.ammoHE = Math.min(player.maxHE, player.ammoHE + 4);
 
-        player.parts.hull.hp   = Math.min(player.parts.hull.maxHp,   player.parts.hull.hp   + 12);
-        player.parts.engine.hp = Math.min(player.parts.engine.maxHp, player.parts.engine.hp + 18);
-        player.parts.tracks.hp = Math.min(player.parts.tracks.maxHp, player.parts.tracks.hp + 22);
-        player.parts.gun.hp    = Math.min(player.parts.gun.maxHp,    player.parts.gun.hp    + 15);
-        player.parts.turret.hp = Math.min(player.parts.turret.maxHp, player.parts.turret.hp + 15);
-
-        player.gunBroken = player.parts.gun.hp < GUN_BROKEN_HP;
-        for (const role of CREW_ROLES) {
+        for (const p of Object.values(player.parts)) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.25);
+        for (const role in player.crew) {
           if (!player.crew[role].alive && Math.random() < 0.35) {
             player.crew[role].alive = true;
             player.crew[role].hp = 100;
@@ -3934,35 +4104,35 @@
   function setupDamagePanel(type) {
     byId('dp-tank-name').textContent = type.name;
     byId('dp-sil-img').src = tankIconURL(type, 2);
+    byId('dot-radio').style.display = LAYOUTS[type.id].some(m => m.id === 'radio') ? '' : 'none';
   }
 
   function updateHUD() {
     if (!player) return;
     const P = player.parts;
-    for (const r of CREW_ROLES) dot('dot-' + r, player.crew[r]);
+    for (const r of Object.keys(SEAT_RANK)) if (player.crew[r]) dot('dot-' + r, player.crew[r]);
 
-    // hull
-    const hull = Math.max(0, P.hull.hp / P.hull.maxHp);
-    hudSet('hull-txt', 'text', String(Math.ceil(hull * 100)));
-    hudSet('hull-bar', 'width', (hull * 100).toFixed(1) + '%');
-    hudSet('hull-bar', 'class', 'fill ' + sev(hull));
+    // crew left (there are no hit points: the tank is lost when fewer than two remain)
+    const nCrew = Object.keys(player.crew).length, cf = crewFrac(player);
+    hudSet('hull-txt', 'text', `${crewAlive(player)}/${nCrew}`);
+    hudSet('hull-bar', 'width', (cf * 100).toFixed(1) + '%');
+    hudSet('hull-bar', 'class', 'fill ' + sev(cf));
 
-    // modules: bars + silhouette pips
+    // modules: bars + x-ray schematic
     updateBar('engine', P.engine);
-    updateBar('turret', P.turret);
-    updateBar('gun', P.gun);
-    updateBar('track', P.tracks);
-    pip('pip-gun', player.gunBroken ? 0 : P.gun.hp / P.gun.maxHp);
-    pip('pip-turret', P.turret.hp / P.turret.maxHp);
-    pip('pip-engine', P.engine.hp / P.engine.maxHp);
-    pip('pip-ammoRack', P.ammoRack.hp / P.ammoRack.maxHp);
-    pip('pip-fuelTank', P.fuelTank.hp / P.fuelTank.maxHp);
-    const trk = P.tracks.hp / P.tracks.maxHp;
-    pip('pip-tracksL', trk);
-    pip('pip-tracksR', trk);
+    updateBar('trans', P.transmission);
+    updateBar('turret', P.drive);
+    updateBar('gun', P.breech);
+    updateBar('track', P.trackL.hp < P.trackR.hp ? P.trackL : P.trackR);
+    const xg = byId('dp-xray').getContext('2d');
+    xg.setTransform(1, 0, 0, 1, 0, 0);
+    xg.clearRect(0, 0, 56, 104);
+    xg.translate(28, 52);
+    xg.rotate(-Math.PI / 2);   // bow up
+    drawSchematic(xg, player, placedMods(player), Math.min(98 / player.type.size.l, 52 / player.type.size.w));
 
     // status chips
-    const damaged = Object.values(P).some(p => p.hp < p.maxHp) || CREW_ROLES.some(r => !player.crew[r].alive);
+    const damaged = Object.values(P).some(p => p.hp < p.maxHp) || crewAlive(player) < nCrew;
     hudSet('repair-status', 'display', player.alive && keys['KeyF'] && damaged && Math.abs(player.speed) < 5 ? 'inline-block' : 'none');
     hudSet('st-fire', 'display', player.alive && player.onFire ? 'inline-block' : 'none');
 
@@ -4011,8 +4181,64 @@
     hudSet(id, 'class', !crew.alive ? 'crew dead' : crew.hp < 50 ? 'crew crit' : 'crew');
   }
 
-  function pip(id, f) {
-    hudSet(id, 'class', (id.startsWith('pip-tracks') ? 'pip trk ' + (id.endsWith('L') ? 'l ' : 'r ') : 'pip ') + (f <= 0 ? 'dead' : sev(f)));
+  // Top-down x-ray of a tank's internals in hull-local space (bow = +x), coloured by state:
+  // crew blue, ammo amber (grey once empty), fuel green, other modules light grey;
+  // damaged modules turn yellow, destroyed ones and knocked-out crew red.
+  function drawSchematic(g, tank, mods, k) {
+    const hl = tank.type.size.l / 2 * k, hw = tank.type.size.w / 2 * k;
+    g.lineWidth = 1;
+    g.strokeStyle = 'rgba(233,236,239,0.4)';
+    g.strokeRect(-hl, -hw, hl * 2, hw * 2);
+    g.beginPath(); g.arc(0, 0, tank.type.turretR * k, 0, Math.PI * 2); g.stroke();
+    for (const m of mods) {
+      let f, base;
+      if (m.kind === 'crew') { const c = tank.crew[m.id]; f = c.alive ? c.hp / 100 : 0; base = '#8fc8ff'; }
+      else {
+        f = frac(tank.parts[m.id]);
+        base = m.kind === 'ammo' ? (rackRounds(tank, m) ? '#e0a83c' : '#5e5850') : m.kind === 'fuel' ? '#7fbf6a' : '#b9bec3';
+      }
+      g.fillStyle = f <= 0 ? '#ff4d4d' : f < 0.5 ? '#ffc93c' : base;
+      g.globalAlpha = m.kind === 'track' ? 0.5 : 0.9;
+      g.save();
+      g.translate(m.x * k, m.y * k);
+      g.rotate(m.rot);
+      if (m.kind === 'crew') { g.beginPath(); g.arc(0, 0, m.hx * k, 0, Math.PI * 2); g.fill(); }
+      else g.fillRect(-m.hx * k, -m.hy * k, m.hx * 2 * k, m.hy * 2 * k);
+      g.restore();
+    }
+    g.globalAlpha = 1;
+  }
+
+  // Hit analysis inset for the player's last penetration: shell path, fragments, live module state.
+  function drawHitCam() {
+    const hc = hitCam;
+    if (!hc) return;
+    const age = gameTime - hc.t0;
+    if (age > 3) { hitCam = null; return; }
+    const t = hc.tank, k = 150 / t.type.size.l;
+    const pw = 210, ph = 46 + t.type.size.w * k;
+    const x0 = W - pw - 20, y0 = H * 0.42 - ph / 2;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (3 - age) * 3);
+    ctx.fillStyle = 'rgba(10,12,14,0.8)';
+    roundRect(ctx, x0, y0, pw, ph, 6);
+    ctx.fill();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    outlinedText(`HIT ANALYSIS · ${t.type.name.toUpperCase()}`, x0 + 10, y0 + 18, '#e8ecef', 'bold 13px "Barlow Condensed", sans-serif');
+    outlinedText(t.alive ? `${crewAlive(t)}/${Object.keys(t.crew).length} CREW` : 'DESTROYED', x0 + pw - 10 - (t.alive ? 52 : 62), y0 + 18, t.alive ? '#ffc93c' : '#ff5a3c', 'bold 13px "Barlow Condensed", sans-serif');
+    ctx.translate(x0 + pw / 2, y0 + 28 + t.type.size.w * k / 2);
+    drawSchematic(ctx, t, hc.mods, k);
+    ctx.lineWidth = 1.2;
+    for (const s of hc.segs) {
+      ctx.strokeStyle = s[4];
+      ctx.beginPath(); ctx.moveTo(s[0] * k, s[1] * k); ctx.lineTo(s[2] * k, s[3] * k); ctx.stroke();
+    }
+    if (hc.burst) {
+      ctx.fillStyle = '#ff7a2a';
+      ctx.beginPath(); ctx.arc(hc.burst[0] * k, hc.burst[1] * k, 4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
   }
 
   function updateBar(id, part) {
@@ -4201,6 +4427,7 @@
     drawDamageArcs();
     drawOffscreenMarkers();
     drawReticle();
+    drawHitCam();
     drawBanners();
     drawMinimap();
     updateHUD();
@@ -4721,8 +4948,8 @@
       id: t.netId,
       x: r1(t.x), y: r1(t.y), a: +t.angle.toFixed(3), ta: +t.turretAngle.toFixed(3),
       al: t.alive ? 1 : 0, dt: +Math.max(0, t.deathTimer).toFixed(2), rt: +Math.max(0, t.respawnT || 0).toFixed(1),
-      hp: [p.hull.hp, p.engine.hp, p.turret.hp, p.gun.hp, p.tracks.hp, p.ammoRack.hp, p.fuelTank.hp].map(r1),
-      cr: [c.driver, c.gunner, c.loader, c.commander].map(m => m.alive ? Math.max(1, Math.round(m.hp)) : 0),
+      hp: Object.values(p).map(m => r1(m.hp)),   // layout order, identical on every peer
+      cr: Object.values(c).map(m => m.alive ? Math.max(1, Math.round(m.hp)) : 0),
       ap: t.ammoAP, he: t.ammoHE, cu: t.currentAmmo === 'HE' ? 1 : 0,
       rl: t.reloading ? 1 : 0, rp: +t.reloadTimer.toFixed(2), rd: +t.reloadTime.toFixed(2),
       of: t.onFire ? 1 : 0, mf: +Math.max(0, t.muzzleFlash).toFixed(1),
@@ -4775,10 +5002,12 @@
 
     for (const d of s.t) {
       const t = mpTanks[d.id];
-      if (!t || !Array.isArray(d.hp) || d.hp.length < 7 || !Array.isArray(d.cr)) continue;
+      if (!t || !Array.isArray(d.hp) || !Array.isArray(d.cr)) continue;
+      const parts = Object.values(t.parts), crew = Object.values(t.crew);
+      if (d.hp.length !== parts.length || d.cr.length !== crew.length) continue;
       const wasAlive = t.alive;
-      const P = t.parts;
-      const before = P.hull.hp + P.engine.hp + P.turret.hp + P.gun.hp + P.tracks.hp;
+      const health = () => parts.reduce((s, p) => s + p.hp, 0) + crew.reduce((s, m) => s + m.hp, 0);
+      const before = health();
 
       t._tx = num(d.x); t._ty = num(d.y); t._ta = num(d.a); t._tt = num(d.ta);
       if (Math.hypot(t._tx - t.x, t._ty - t.y) > 250 || (d.al && !wasAlive)) {
@@ -4787,9 +5016,8 @@
       t.alive = !!d.al;
       t.deathTimer = num(d.dt);
       t.respawnT = num(d.rt);
-      P.hull.hp = num(d.hp[0]); P.engine.hp = num(d.hp[1]); P.turret.hp = num(d.hp[2]);
-      P.gun.hp = num(d.hp[3]); P.tracks.hp = num(d.hp[4]); P.ammoRack.hp = num(d.hp[5]); P.fuelTank.hp = num(d.hp[6]);
-      CREW_ROLES.forEach((r, i) => { const v = num(d.cr[i]); t.crew[r].alive = v > 0; t.crew[r].hp = v; });
+      parts.forEach((p, i) => { p.hp = num(d.hp[i]); });
+      crew.forEach((m, i) => { const v = num(d.cr[i]); m.alive = v > 0; m.hp = v; });
       t.ammoAP = num(d.ap); t.ammoHE = num(d.he);
       t.currentAmmo = (t === player && wantAmmo) ? wantAmmo : (d.cu ? 'HE' : 'AP');
       t.reloading = !!d.rl; t.reloadTimer = num(d.rp); t.reloadTime = num(d.rd, 1) || 1;
@@ -4797,8 +5025,7 @@
       t.gunBroken = !!d.gb; t.speed = num(d.sp);
 
       if (t === player && t.alive && wasAlive) {
-        const after = P.hull.hp + P.engine.hp + P.turret.hp + P.gun.hp + P.tracks.hp;
-        if (after < before - 0.5) { showDamageFlash(); shakeTimer = 8; shakeIntensity = 4; }
+        if (health() < before - 0.5) { showDamageFlash(); shakeTimer = 8; shakeIntensity = 4; }
       }
     }
 
@@ -4926,7 +5153,8 @@
     const max = f => Math.max(...TANK_TYPES.map(f));
     return [
       ['Penetration', `${t.gun.pen} mm`, t.gun.pen / max(x => x.gun.pen)],
-      ['Damage', String(t.gun.damage), t.gun.damage / max(x => x.gun.damage)],
+      ['APHE filler', `${t.gun.filler} g TNT`, t.gun.filler / max(x => x.gun.filler)],
+      ['Crew / ammo', `${LAYOUTS[t.id].filter(m => m.kind === 'crew').length} / ${t.ammo.ap + t.ammo.he} rds`, (t.ammo.ap + t.ammo.he) / max(x => x.ammo.ap + x.ammo.he)],
       ['Reload', `${t.gun.reload.toFixed(1)} s`, Math.min(...TANK_TYPES.map(x => x.gun.reload)) / t.gun.reload],
       ['Range', `${Math.round(t.gun.range / PX_PER_M)} m`, t.gun.range / max(x => x.gun.range)],
       ['Armor F / S / R', `${t.armor.front} / ${t.armor.side} / ${t.armor.rear}`, t.armor.front / max(x => x.armor.front)],
